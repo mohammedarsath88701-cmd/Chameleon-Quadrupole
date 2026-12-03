@@ -81,8 +81,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--mint); outline-
 .hud-label { color: #7e9586; font-size: 8px; letter-spacing: .13em; }
 .hud-card strong { margin-top: 3px; color: #e2eee5; font-family: "DM Mono", Consolas, monospace; font-size: 14px; font-weight: 500; }
 .hud-card .status-value { color: var(--mint); font-family: "Manrope", "Segoe UI", sans-serif; font-size: 12px; font-weight: 600; }
-.tide-card strong { color: #d3b3ff; font-size: 12px; letter-spacing: .08em; }
-.tide-arrow { margin-left: 4px; color: var(--violet); }
+.tide-card strong { display: flex; align-items: baseline; gap: 5px; color: #d3b3ff; font-size: 12px; letter-spacing: .08em; }
+.tide-arrow { color: var(--violet); font-size: 13px; }
+.tide-countdown { color: #90a596; font-size: 9px; letter-spacing: .02em; }
+.tide-card.is-warning { border-color: rgba(255, 205, 117, .4); box-shadow: 0 0 16px rgba(255, 205, 117, .08); }
+.tide-card.is-warning .tide-countdown { color: var(--amber); animation: tide-countdown-pulse .75s ease-in-out infinite alternate; }
+@keyframes tide-countdown-pulse { to { opacity: .58; } }
 
 .play-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; }
 .panel { border: 1px solid var(--panel-border); border-radius: 15px; background: linear-gradient(145deg, rgba(14, 39, 28, .9), rgba(9, 29, 23, .93)); box-shadow: 0 12px 40px rgba(0, 0, 0, .13); }

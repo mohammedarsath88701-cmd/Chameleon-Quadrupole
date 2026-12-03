@@ -8,7 +8,10 @@
   const statusValue = document.querySelector("#status-value");
   const scoreValue = document.querySelector("#score-value");
   const timerValue = document.querySelector("#timer-value");
-  const tideValue = document.querySelector("#tide-value");
+  const tideLabel = document.querySelector("#tide-label");
+  const tideArrow = document.querySelector("#tide-arrow");
+  const tideCountdownValue = document.querySelector("#tide-countdown");
+  const tideCard = document.querySelector(".tide-card");
   const ionPositionValue = document.querySelector("#ion-position");
   const toast = document.querySelector("#game-toast");
   const dialog = document.querySelector("#info-dialog");
@@ -30,6 +33,8 @@
   ];
   const colors = ["#ff5f78", "#63b5ff", "#63e398", "#bd83ff"];
   const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff"];
+  const nodeAccelerations = [0.052, 0.068, 0.082, 0.06];
+  const tideDuration = 10000;
   const movementKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
   const nodes = [
     { x: 0.33, y: 0.29, name: "Red" },
@@ -58,10 +63,12 @@
     selectedNode: -1,
     hoveredNode: -1,
     tide: "EBB",
+    tideTimeRemaining: tideDuration,
+    tideWarningSecond: 0,
+    tideBlend: 0,
     reducedMotion: reduceMotion.matches,
     lastFrame: 0,
     lastTick: 0,
-    lastTideChange: 0,
     lastDestination: 0,
     predatorImmunityUntil: 0,
     toastTimeout: 0,
@@ -290,7 +297,8 @@
       context.strokeStyle = "#e2fff4";
       context.lineWidth = 1.4;
       context.setLineDash([3, 10]);
-      context.lineDashOffset = state.reducedMotion ? 0 : -time * 0.025;
+      const currentDirection = state.tide === "EBB" ? 1 : -1;
+      context.lineDashOffset = state.reducedMotion ? 0 : -time * 0.025 * currentDirection;
       context.stroke();
       context.setLineDash([]);
       context.globalAlpha = 1;
@@ -300,10 +308,10 @@
 
   function drawTubeParticles(width, height, time) {
     const particleCount = state.reducedMotion ? 4 : 9;
+    const currentDirection = state.tide === "EBB" ? 1 : -1;
     for (let index = 0; index < particleCount; index += 1) {
-      const progress = state.reducedMotion
-        ? (index + 0.5) / particleCount
-        : (time * 0.000022 + index / particleCount) % 1;
+      const offset = state.reducedMotion ? 0 : time * 0.000022 * currentDirection;
+      const progress = ((offset + (index + 0.5) / particleCount) % 1 + 1) % 1;
       const point = pointOnPath(progress, width, height);
       const segmentIndex = Math.min(pathSegments.length - 1, Math.floor(progress * pathSegments.length));
       context.beginPath();
@@ -464,9 +472,18 @@
     context.restore();
   }
 
+  function getTideColor() {
+    const blend = state.tideBlend;
+    const ebb = [102, 228, 238];
+    const flood = [189, 131, 255];
+    const channels = ebb.map((channel, index) => Math.round(channel + (flood[index] - channel) * blend));
+    return `rgb(${channels.join(", ")})`;
+  }
+
   function drawTide(width, height) {
     const isEbb = state.tide === "EBB";
-    const color = isEbb ? "#74e7ed" : "#c796ff";
+    const color = getTideColor();
+    const direction = isEbb ? 1 : -1;
     context.save();
     context.globalAlpha = 0.78;
     context.strokeStyle = color;
@@ -475,18 +492,45 @@
     const x = width * 0.06;
     const y = height * 0.13;
     context.beginPath();
-    context.moveTo(x, y + (isEbb ? 0 : 13));
-    context.lineTo(x, y + (isEbb ? 13 : 0));
+    context.moveTo(x + (direction > 0 ? 0 : 13), y + 6);
+    context.lineTo(x + (direction > 0 ? 13 : 0), y + 6);
     context.stroke();
     context.beginPath();
-    context.moveTo(x - 4, y + (isEbb ? 9 : 4));
-    context.lineTo(x, y + (isEbb ? 13 : 0));
-    context.lineTo(x + 4, y + (isEbb ? 9 : 4));
+    const tipX = x + (direction > 0 ? 13 : 0);
+    context.moveTo(tipX + (direction > 0 ? -4 : 4), y + 2);
+    context.lineTo(tipX, y + 6);
+    context.lineTo(tipX + (direction > 0 ? -4 : 4), y + 10);
     context.stroke();
     context.font = "500 8px 'DM Mono', monospace";
     context.textAlign = "left";
-    context.fillText(isEbb ? "EBB CURRENT" : "FLOOD CURRENT", x + 10, y + 9);
+    context.fillText(isEbb ? "EBB CURRENT" : "FLOOD CURRENT", x + 19, y + 9);
     context.restore();
+  }
+
+  function drawCurrentArrows(width, height) {
+    const direction = state.tide === "EBB" ? 1 : -1;
+    const color = getTideColor();
+    [0.2, 0.5, 0.8].forEach((progress) => {
+      const before = pointOnPath(Math.max(0, progress - direction * 0.006), width, height);
+      const after = pointOnPath(Math.min(0.99999, progress + direction * 0.006), width, height);
+      const point = pointOnPath(progress, width, height);
+      const angle = Math.atan2(after.y - before.y, after.x - before.x);
+      context.save();
+      context.translate(point.x, point.y);
+      context.rotate(angle);
+      context.beginPath();
+      context.moveTo(7, 0);
+      context.lineTo(-4, -4);
+      context.lineTo(-2, 0);
+      context.lineTo(-4, 4);
+      context.closePath();
+      context.fillStyle = color;
+      context.globalAlpha = 0.78;
+      context.shadowBlur = 9;
+      context.shadowColor = color;
+      context.fill();
+      context.restore();
+    });
   }
 
   function drawChameleon(x, y, direction, time, scale) {
@@ -569,8 +613,25 @@
   function drawIon(width, height, time) {
     const point = ionPoint(width, height);
     const color = state.selectedNode >= 0 ? colors[state.selectedNode] : "#c5ffcf";
+    const speed = Math.abs(state.ionVelocity);
+    const trailLength = 0.012 + Math.min(0.035, speed * 0.42);
     const pulse = state.reducedMotion ? 0 : Math.sin(time * 0.007) * 2;
     context.save();
+    context.beginPath();
+    for (let index = 0; index <= 6; index += 1) {
+      const progress = Math.max(0, Math.min(1, state.ionProgress - state.facing * trailLength * (1 - index / 6)));
+      const trailPoint = pointOnPath(progress, width, height);
+      if (index === 0) context.moveTo(trailPoint.x, trailPoint.y);
+      else context.lineTo(trailPoint.x, trailPoint.y);
+    }
+    context.strokeStyle = color;
+    context.globalAlpha = 0.18 + Math.min(0.45, speed * 5);
+    context.lineWidth = 2 + Math.min(3, speed * 30);
+    context.lineCap = "round";
+    context.shadowBlur = 12;
+    context.shadowColor = color;
+    context.stroke();
+    context.globalAlpha = 1;
     context.beginPath();
     context.arc(point.x, point.y, 15 + pulse, 0, Math.PI * 2);
     context.fillStyle = color;
@@ -642,6 +703,7 @@
     drawEnergyTube(width, height, timestamp);
     drawNodeConnections(width, height, timestamp);
     drawTubeParticles(width, height, timestamp);
+    drawCurrentArrows(width, height);
     drawTide(width, height);
     drawStart(width, height);
     drawDestination(width, height, timestamp);
@@ -661,7 +723,10 @@
     scoreValue.textContent = state.score.toString().padStart(4, "0");
     timerValue.textContent = formatTime(state.elapsed);
     ionPositionValue.textContent = `PATH ${Math.round(state.ionProgress * 100).toString().padStart(2, "0")}%`;
-    tideValue.innerHTML = `${state.tide} <span class="tide-arrow">${state.tide === "EBB" ? "↓" : "↑"}</span>`;
+    tideLabel.textContent = state.tide;
+    tideArrow.textContent = state.tide === "EBB" ? "→" : "←";
+    tideCountdownValue.textContent = formatTime(Math.ceil(Math.max(0, state.tideTimeRemaining) / 1000));
+    tideCard.classList.toggle("is-warning", state.tideTimeRemaining <= 3000);
     const status = {
       ready: "Awaiting explorer",
       playing: "Ion in transit",
@@ -710,7 +775,9 @@
   function startGame() {
     if (state.mode === "playing") return;
     state.lastTimestamp = performance.now();
-    state.lastTideChange = state.lastTimestamp;
+    state.tideTimeRemaining = tideDuration;
+    state.tideWarningSecond = 0;
+    state.tideBlend = state.tide === "EBB" ? 0 : 1;
     state.lastTick = state.lastTimestamp;
     setMode("playing");
     showToast(`${levels[0]} · expedition started`);
@@ -787,6 +854,9 @@
     state.keys.clear();
     state.selectedNode = -1;
     state.tide = "EBB";
+    state.tideTimeRemaining = tideDuration;
+    state.tideWarningSecond = 0;
+    state.tideBlend = 0;
     state.lastTimestamp = performance.now();
     syncNodeControls();
     setMode("ready");
@@ -828,25 +898,43 @@
     return 0;
   }
 
+  function updateTide(delta) {
+    state.tideTimeRemaining -= delta;
+    const secondsRemaining = Math.ceil(Math.max(0, state.tideTimeRemaining) / 1000);
+    if (secondsRemaining > 0 && secondsRemaining <= 3 && state.tideWarningSecond !== secondsRemaining) {
+      state.tideWarningSecond = secondsRemaining;
+      showToast(`Tide reversal in ${secondsRemaining}…`);
+    }
+
+    if (state.tideTimeRemaining <= 0) {
+      state.tide = state.tide === "EBB" ? "FLOOD" : "EBB";
+      state.tideTimeRemaining += tideDuration;
+      state.tideWarningSecond = 0;
+      showToast(`${state.tide} current · direction reversed`);
+    }
+
+    const targetBlend = state.tide === "EBB" ? 0 : 1;
+    const transition = 1 - Math.exp(-delta / 700);
+    state.tideBlend += (targetBlend - state.tideBlend) * transition;
+  }
+
   function updateGame(timestamp, delta) {
     if (state.mode !== "playing") return;
     state.elapsed += delta / 1000;
-    if (timestamp - state.lastTideChange >= 10000) {
-      state.tide = state.tide === "EBB" ? "FLOOD" : "EBB";
-      state.lastTideChange = timestamp;
-      showToast(`${state.tide} tide rising`);
-    }
+    updateTide(delta);
 
-    const currentDirection = state.tide === "EBB" ? 1 : 0.72;
-    const fieldBoost = state.selectedNode >= 0 ? 1.35 : 1;
     const steering = getSteeringInput();
     const previousProgress = state.ionProgress;
     const seconds = delta / 1000;
-    const flowSpeed = state.ionTarget === null ? 0.018 * currentDirection * fieldBoost : 0;
-    state.ionVelocity += steering * 0.18 * seconds;
-    if (!steering) state.ionVelocity *= Math.exp(-1.7 * seconds);
-    state.ionVelocity = Math.max(-0.06, Math.min(0.06, state.ionVelocity));
-    state.ionProgress = Math.max(0, Math.min(1, state.ionProgress + (flowSpeed + state.ionVelocity) * seconds));
+    const tideDirection = state.tide === "EBB" ? 1 : -1;
+    const currentAcceleration = state.ionTarget === null
+      ? tideDirection * (state.selectedNode >= 0 ? nodeAccelerations[state.selectedNode] : 0.026)
+      : 0;
+    const playerAcceleration = steering * (state.ionTarget === null ? 0.16 : 0.22);
+    const drag = Math.exp(-1.25 * seconds);
+    state.ionVelocity = (state.ionVelocity + (currentAcceleration + playerAcceleration) * seconds) * drag;
+    state.ionVelocity = Math.max(-0.095, Math.min(0.095, state.ionVelocity));
+    state.ionProgress = Math.max(0, Math.min(1, state.ionProgress + state.ionVelocity * seconds));
 
     const delivered = state.ionProgress >= 1;
     if (delivered) {
