@@ -7,6 +7,7 @@
   const playButton = document.querySelector("#play-button");
   const retryButton = document.querySelector("#retry-button");
   const howButton = document.querySelector("#how-button");
+  const playButtonLabel = playButton.querySelector("span");
   const startEyebrow = startScreen.querySelector(".start-card .eyebrow");
   const startTitle = startScreen.querySelector(".start-card h2");
   const startDescription = startScreen.querySelector(".start-description");
@@ -15,6 +16,9 @@
   const levelTitle = document.querySelector("#level-title");
   const levelNumber = document.querySelector("#level-number");
   const levelItems = [...document.querySelectorAll(".level-item")];
+  const chapterNumber = document.querySelector("#chapter-number");
+  const sceneSector = document.querySelector("#scene-sector");
+  const levelHint = document.querySelector("#level-hint");
   const statusValue = document.querySelector("#status-value");
   const scoreValue = document.querySelector("#score-value");
   const bestScoreValue = document.querySelector("#best-score");
@@ -52,9 +56,10 @@
     "Quadrupole Master"
   ];
   const colors = ["#ff5f78", "#63b5ff", "#63e398", "#bd83ff"];
-  const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff"];
+  const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff", "#50dbe1"];
   const nodeAccelerations = [0.052, 0.068, 0.082, 0.06];
   const tideDuration = 10000;
+  const levelTideDurations = [18000, 6500];
   const levelDuration = 90;
   const maximumLives = 3;
   const maximumEnergy = 100;
@@ -106,8 +111,10 @@
     collisionEffect: null,
     retryReadyAt: 0,
     failureReason: null,
+    fieldGateIndex: 0,
+    lastGateHintAt: 0,
     tide: "EBB",
-    tideTimeRemaining: tideDuration,
+    tideTimeRemaining: levelTideDurations[0],
     tideWarningSecond: 0,
     tideBlend: 0,
     reducedMotion: reduceMotion.matches,
@@ -118,10 +125,19 @@
     lastTimestamp: 0
   };
 
-  const pathSegments = [
-    { start: [0.11, 0.55], control1: [0.23, 0.34], control2: [0.31, 0.81], end: [0.43, 0.54] },
-    { start: [0.43, 0.54], control1: [0.56, 0.27], control2: [0.58, 0.77], end: [0.72, 0.49] },
-    { start: [0.72, 0.49], control1: [0.82, 0.31], control2: [0.86, 0.64], end: [0.91, 0.43] }
+  const pathsByLevel = [
+    [
+      { start: [0.11, 0.55], control1: [0.23, 0.34], control2: [0.31, 0.81], end: [0.43, 0.54] },
+      { start: [0.43, 0.54], control1: [0.56, 0.27], control2: [0.58, 0.77], end: [0.72, 0.49] },
+      { start: [0.72, 0.49], control1: [0.82, 0.31], control2: [0.86, 0.64], end: [0.91, 0.43] }
+    ],
+    [
+      { start: [0.1, 0.57], control1: [0.16, 0.28], control2: [0.22, 0.82], end: [0.29, 0.45] },
+      { start: [0.29, 0.45], control1: [0.35, 0.16], control2: [0.41, 0.22], end: [0.48, 0.55] },
+      { start: [0.48, 0.55], control1: [0.54, 0.82], control2: [0.6, 0.79], end: [0.67, 0.43] },
+      { start: [0.67, 0.43], control1: [0.73, 0.16], control2: [0.78, 0.22], end: [0.83, 0.56] },
+      { start: [0.83, 0.56], control1: [0.87, 0.78], control2: [0.89, 0.35], end: [0.92, 0.42] }
+    ]
   ];
 
   function resizeCanvas() {
@@ -142,6 +158,10 @@
     return { width: rect.width, height: rect.height };
   }
 
+  function getTideDuration() {
+    return levelTideDurations[state.levelIndex] || tideDuration;
+  }
+
   function seededRandom(seed) {
     let value = seed;
     return () => {
@@ -153,6 +173,7 @@
   function makeParticles(width, height) {
     const random = seededRandom(42);
     const count = state.reducedMotion ? 16 : 45;
+    const hues = state.levelIndex === 1 ? [174, 190, 204, 218] : [150, 174, 278, 44];
     particles.length = 0;
     for (let index = 0; index < count; index += 1) {
       particles.push({
@@ -161,16 +182,20 @@
         radius: 0.7 + random() * 1.8,
         phase: random() * Math.PI * 2,
         speed: 0.12 + random() * 0.35,
-        hue: [150, 174, 278, 44][Math.floor(random() * 4)]
+        hue: hues[Math.floor(random() * hues.length)]
       });
     }
   }
 
-  function pointOnPath(progress, width, height) {
-    const segmentPosition = Math.min(progress, 0.99999) * pathSegments.length;
+  function getPathSegments() {
+    return pathsByLevel[state.levelIndex] || pathsByLevel[0];
+  }
+
+  function pointOnPath(progress, width, height, segments = getPathSegments()) {
+    const segmentPosition = Math.min(progress, 0.99999) * segments.length;
     const segmentIndex = Math.floor(segmentPosition);
     const t = segmentPosition - segmentIndex;
-    const segment = pathSegments[segmentIndex];
+    const segment = segments[segmentIndex];
     const [p0, p1, p2, p3] = [segment.start, segment.control1, segment.control2, segment.end]
       .map(([x, y]) => ({ x: x * width, y: y * height }));
     const inverse = 1 - t;
@@ -179,18 +204,21 @@
     return { x, y };
   }
 
-  const pathSamples = Array.from({ length: 241 }, (_, index) => {
-    const progress = index / 240;
-    const point = pointOnPath(progress, 1, 1);
-    return { progress, x: point.x, y: point.y };
-  });
+  const pathSamplesByLevel = pathsByLevel.map((segments) =>
+    Array.from({ length: 481 }, (_, index) => {
+      const progress = index / 480;
+      const point = pointOnPath(progress, 1, 1, segments);
+      return { progress, x: point.x, y: point.y };
+    })
+  );
 
   function nearestPathPoint(x, y, width, height) {
     let nearestProgress = 0;
     let nearestDistance = Infinity;
     let nearestX = 0;
     let nearestY = 0;
-    for (const sample of pathSamples) {
+    const samples = pathSamplesByLevel[state.levelIndex] || pathSamplesByLevel[0];
+    for (const sample of samples) {
       const sampleX = sample.x * width;
       const sampleY = sample.y * height;
       const distance = (sampleX - x) ** 2 + (sampleY - y) ** 2;
@@ -218,17 +246,19 @@
 
   function drawBackground(width, height, time) {
     const gradient = context.createLinearGradient(0, 0, width, height);
-    gradient.addColorStop(0, "#0b3523");
-    gradient.addColorStop(0.52, "#103a2a");
-    gradient.addColorStop(1, "#071f1b");
+    const tidalLevel = state.levelIndex === 1;
+    gradient.addColorStop(0, tidalLevel ? "#082a34" : "#0b3523");
+    gradient.addColorStop(0.52, tidalLevel ? "#0d3a48" : "#103a2a");
+    gradient.addColorStop(1, tidalLevel ? "#101d37" : "#071f1b");
     context.fillStyle = gradient;
     context.fillRect(0, 0, width, height);
 
     const glow = context.createRadialGradient(width * 0.51, height * 0.48, 8, width * 0.51, height * 0.48, width * 0.65);
-    glow.addColorStop(0, "rgba(60, 147, 91, 0.28)");
-    glow.addColorStop(1, "rgba(7, 25, 20, 0)");
+    glow.addColorStop(0, tidalLevel ? "rgba(43, 175, 190, 0.24)" : "rgba(60, 147, 91, 0.28)");
+    glow.addColorStop(1, tidalLevel ? "rgba(8, 24, 42, 0)" : "rgba(7, 25, 20, 0)");
     context.fillStyle = glow;
     context.fillRect(0, 0, width, height);
+    if (tidalLevel) drawWaterRipples(width, height, time);
 
     context.save();
     context.globalAlpha = 0.25;
@@ -280,6 +310,29 @@
     context.shadowBlur = 0;
   }
 
+  function drawWaterRipples(width, height, time) {
+    const direction = state.tide === "EBB" ? 1 : -1;
+    context.save();
+    context.lineWidth = 1;
+    context.setLineDash([12, 24]);
+    context.lineDashOffset = state.reducedMotion ? 0 : -time * 0.035 * direction;
+    for (let lane = 0; lane < 5; lane += 1) {
+      const baseY = height * (0.12 + lane * 0.19);
+      context.beginPath();
+      for (let step = 0; step <= 32; step += 1) {
+        const x = width * step / 32;
+        const wave = state.reducedMotion ? 0 : Math.sin(x * 0.018 + time * 0.0007 * direction + lane) * 5;
+        const y = baseY + wave;
+        if (step === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.strokeStyle = lane % 2 ? "rgba(102, 228, 238, 0.12)" : "rgba(130, 165, 255, 0.13)";
+      context.stroke();
+    }
+    context.setLineDash([]);
+    context.restore();
+  }
+
   function drawLeaf(x, y, direction, size, color, alpha) {
     context.save();
     context.translate(x, y);
@@ -295,10 +348,11 @@
   }
 
   function drawPlants(width, height, time) {
+    const tidalLevel = state.levelIndex === 1;
     const plants = [
-      { x: width * 0.045, y: height * 0.84, color: "#78d98c", scale: 1 },
-      { x: width * 0.95, y: height * 0.88, color: "#c796ff", scale: 0.9 },
-      { x: width * 0.86, y: height * 0.17, color: "#ff91b9", scale: 0.6 }
+      { x: width * 0.045, y: height * 0.84, color: tidalLevel ? "#66e4ee" : "#78d98c", scale: 1 },
+      { x: width * 0.95, y: height * 0.88, color: tidalLevel ? "#748fff" : "#c796ff", scale: 0.9 },
+      { x: width * 0.86, y: height * 0.17, color: tidalLevel ? "#b1a0ff" : "#ff91b9", scale: 0.6 }
     ];
     plants.forEach((plant) => {
       context.save();
@@ -328,6 +382,7 @@
     context.save();
     context.lineCap = "round";
     context.lineJoin = "round";
+    const pathSegments = getPathSegments();
     const activeSegment = Math.min(pathSegments.length - 1, Math.floor(state.ionProgress * pathSegments.length));
     pathSegments.forEach((segment, index) => {
       const points = [segment.start, segment.control1, segment.control2, segment.end];
@@ -368,6 +423,7 @@
 
   function drawTubeParticles(width, height, time) {
     const particleCount = state.reducedMotion ? 4 : 9;
+    const pathSegments = getPathSegments();
     const currentDirection = state.tide === "EBB" ? 1 : -1;
     for (let index = 0; index < particleCount; index += 1) {
       const offset = state.reducedMotion ? 0 : time * 0.000022 * currentDirection;
@@ -453,8 +509,9 @@
   }
 
   function drawDestination(width, height, time) {
-    const x = width * 0.91;
-    const y = height * 0.43;
+    const destination = pointOnPath(1, width, height);
+    const x = destination.x;
+    const y = destination.y;
     const approach = Math.max(0, Math.min(1, (state.ionProgress - 0.78) / 0.22));
     const pulse = state.reducedMotion ? 0 : Math.sin(time * 0.003) * (3 + approach * 4);
     context.save();
@@ -482,8 +539,9 @@
   }
 
   function drawStart(width, height) {
-    const x = width * pathSegments[0].start[0];
-    const y = height * pathSegments[0].start[1];
+    const source = pointOnPath(0, width, height);
+    const x = source.x;
+    const y = source.y;
     context.save();
     context.beginPath();
     context.arc(x, y, 13, 0, Math.PI * 2);
@@ -507,6 +565,16 @@
   }
 
   function isPredatorActive(eye) {
+    if (state.levelIndex === 1) {
+      const index = predators.indexOf(eye);
+      const patterns = [
+        { cycle: 8, activeFor: 2.8, phase: 4.5 },
+        { cycle: 9, activeFor: 3.2, phase: 0.8 },
+        { cycle: 8.5, activeFor: 2.8, phase: 5.4 }
+      ];
+      const pattern = patterns[index] || patterns[0];
+      return (state.elapsed + pattern.phase) % pattern.cycle < pattern.activeFor;
+    }
     return (state.elapsed + eye.phase) % eye.cycle < eye.activeFor;
   }
 
@@ -644,7 +712,8 @@
   function drawCurrentArrows(width, height) {
     const direction = state.tide === "EBB" ? 1 : -1;
     const color = getTideColor();
-    [0.2, 0.5, 0.8].forEach((progress) => {
+    const arrowProgresses = state.levelIndex === 1 ? [0.12, 0.3, 0.48, 0.68, 0.88] : [0.2, 0.5, 0.8];
+    arrowProgresses.forEach((progress) => {
       const before = pointOnPath(Math.max(0, progress - direction * 0.006), width, height);
       const after = pointOnPath(Math.min(0.99999, progress + direction * 0.006), width, height);
       const point = pointOnPath(progress, width, height);
@@ -663,6 +732,44 @@
       context.shadowBlur = 9;
       context.shadowColor = color;
       context.fill();
+      context.restore();
+    });
+  }
+
+  const tidalFieldGates = [
+    { progress: 0.12, node: 0 },
+    { progress: 0.37, node: 1 },
+    { progress: 0.62, node: 2 },
+    { progress: 0.87, node: 3 }
+  ];
+
+  function drawTidalFieldGates(width, height, time) {
+    if (state.levelIndex !== 1) return;
+    tidalFieldGates.forEach((gate, index) => {
+      const point = pointOnPath(gate.progress, width, height);
+      const active = index === state.fieldGateIndex;
+      const cleared = index < state.fieldGateIndex;
+      const color = colors[gate.node];
+      const pulse = active && !state.reducedMotion ? Math.sin(time * 0.006) * 2 : 0;
+      context.save();
+      context.globalAlpha = active ? 0.95 : cleared ? 0.38 : 0.62;
+      context.strokeStyle = color;
+      context.fillStyle = color;
+      context.lineWidth = active ? 1.8 : 1;
+      context.setLineDash(active ? [3, 3] : []);
+      context.shadowBlur = active ? 14 : 5;
+      context.shadowColor = color;
+      context.beginPath();
+      context.arc(point.x, point.y, 11 + pulse, 0, Math.PI * 2);
+      context.stroke();
+      context.setLineDash([]);
+      context.beginPath();
+      context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+      context.font = "600 7px 'DM Mono', monospace";
+      context.textAlign = "center";
+      context.fillText(`${nodes[gate.node].name.toUpperCase()} FIELD`, point.x, point.y - 16);
       context.restore();
     });
   }
@@ -870,6 +977,7 @@
     drawBackground(width, height, timestamp);
     drawEnergyTube(width, height, timestamp);
     drawObstacleZones(width, height, timestamp);
+    drawTidalFieldGates(width, height, timestamp);
     drawNodeConnections(width, height, timestamp);
     drawTubeParticles(width, height, timestamp);
     drawCurrentArrows(width, height);
@@ -892,9 +1000,14 @@
   function updateLevelHud() {
     levelNumber.textContent = (state.levelIndex + 1).toString().padStart(2, "0");
     levelTitle.textContent = levels[state.levelIndex];
+    chapterNumber.textContent = (state.levelIndex + 1).toString().padStart(2, "0");
+    sceneSector.textContent = state.levelIndex === 1 ? "02-T" : `${(state.levelIndex + 1).toString().padStart(2, "0")}-A`;
+    levelHint.innerHTML = state.levelIndex === 1
+      ? '<span aria-hidden="true">✧</span> Tidal gates require matching fields · watch the faster current'
+      : '<span aria-hidden="true">✧</span> Click the tube or steer · switch colour fields with 1–4';
     levelItems.forEach((item, index) => {
-      const completed = index < state.levelIndex || (state.mode === "completed" && index === state.levelIndex);
-      const current = index === state.levelIndex && state.mode !== "completed";
+      const completed = index < state.levelIndex || (["level-complete", "completed"].includes(state.mode) && index === state.levelIndex);
+      const current = index === state.levelIndex && !["level-complete", "completed"].includes(state.mode);
       item.classList.toggle("is-current", current);
       item.classList.toggle("is-complete", completed);
       item.classList.toggle("is-upcoming", !current && !completed);
@@ -932,6 +1045,7 @@
       playing: state.dangerStatus,
       paused: "Expedition paused",
       failed: state.failureReason || "TRY AGAIN",
+      "level-complete": "Level complete · continue when ready",
       completed: "Expedition complete"
     };
     statusValue.textContent = state.mode === "playing" && state.dangerStatus !== "WARNING"
@@ -1008,17 +1122,17 @@
     if (mode === "playing") {
       startScreen.classList.add("is-hidden");
       canvas.setAttribute("aria-label", "Jungle puzzle scene with a winding energy tube and timed predator eyes. Use W or D and the up or right arrows to advance; use A or S and the left or down arrows to reverse. Click a tube point to guide the ion.");
-    } else if (mode === "ready") {
+    } else if (mode === "ready" || mode === "level-complete") {
       startScreen.classList.remove("is-hidden");
-      canvas.setAttribute("aria-label", "Jungle puzzle scene. Press Play Game to begin.");
+      if (mode === "ready") canvas.setAttribute("aria-label", "Jungle puzzle scene. Press Play Game to begin.");
     }
     updateHud();
   }
 
   function startGame() {
-    if (state.mode === "playing" || state.mode === "failed" || state.mode === "completed") return;
+    if (state.mode === "playing" || state.mode === "failed" || state.mode === "completed" || state.mode === "level-complete") return;
     state.lastTimestamp = performance.now();
-    state.tideTimeRemaining = tideDuration;
+    state.tideTimeRemaining = getTideDuration();
     state.tideWarningSecond = 0;
     state.tideBlend = state.tide === "EBB" ? 0 : 1;
     state.lastTick = state.lastTimestamp;
@@ -1027,7 +1141,7 @@
   }
 
   function togglePause() {
-    if (state.mode === "failed" || state.mode === "completed") return;
+    if (state.mode === "failed" || state.mode === "completed" || state.mode === "level-complete") return;
     if (state.mode === "ready") {
       startGame();
     } else {
@@ -1039,7 +1153,7 @@
 
   function activateNode(index) {
     if (index < 0 || index >= nodes.length) return;
-    if (state.mode === "failed" || state.mode === "completed") return;
+    if (state.mode === "failed" || state.mode === "completed" || state.mode === "level-complete") return;
     if (state.mode === "ready") startGame();
     if (state.mode === "paused") return;
     if (state.selectedNode !== index && state.energy <= 0) {
@@ -1087,6 +1201,7 @@
           <li>Earn points for each 10% of new route progress and a 100-point bonus for a safe delivery. Your best score is saved in this browser.</li>
           <li>Active nodes use 12% energy per second; energy recharges at 8% per second while no node is selected.</li>
           <li>Watch the predator indicator. Reverse or tune a node when an active eye guards the route.</li>
+          <li>In Tidal Challenge, activate the matching colour node before crossing each numbered field gate.</li>
           <li>A collision or timeout costs one life. Press <kbd>SPACE</kbd> to pause or resume your expedition.</li>
         </ul>`;
       dialogAction.innerHTML = 'Understood <span class="button-arrow" aria-hidden="true">→</span>';
@@ -1108,8 +1223,10 @@
     state.movementFeedbackUntil = 0;
     state.keys.clear();
     state.selectedNode = -1;
+    state.fieldGateIndex = 0;
+    state.lastGateHintAt = 0;
     state.tide = "EBB";
-    state.tideTimeRemaining = tideDuration;
+    state.tideTimeRemaining = getTideDuration();
     state.tideWarningSecond = 0;
     state.tideBlend = 0;
     state.dangerStatus = "SAFE";
@@ -1188,11 +1305,16 @@
   function resetStartScreen() {
     startScreen.classList.remove("is-failure");
     startScreen.classList.remove("is-complete");
-    startEyebrow.textContent = "A LIVING PUZZLE AWAITS";
-    startTitle.innerHTML = "Into the <span>canopy</span>";
-    startDescription.textContent = "Guide a drifting ion through a world that changes with every tide.";
-    startHint.innerHTML = "<kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE";
+    startEyebrow.textContent = `LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} · ${state.levelIndex === 1 ? "MEDIUM" : "EASY"}`;
+    startTitle.textContent = levels[state.levelIndex];
+    startDescription.textContent = state.levelIndex === 1
+      ? "Ride the faster ebb and flood currents. Pass each tidal gate by matching its glowing field colour."
+      : "Your first expedition: guide the ion through the glowing tube and learn to shift the four colour fields.";
+    startHint.innerHTML = state.levelIndex === 1
+      ? "<kbd>1</kbd>–<kbd>4</kbd> MATCH EACH GATE · WATCH FOR TIDE REVERSALS"
+      : "<kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE";
     playButton.hidden = false;
+    playButtonLabel.textContent = `Begin Level ${state.levelIndex + 1}`;
     retryButton.hidden = true;
     retryButtonLabel.textContent = "Retry expedition";
     howButton.hidden = false;
@@ -1264,6 +1386,15 @@
   }
 
   function retryGame() {
+    if (state.mode === "level-complete") {
+      state.levelIndex += 1;
+      resetLevelAttempt(true);
+      resetStartScreen();
+      setMode("ready");
+      showToast(`${levels[state.levelIndex]} · level ${state.levelIndex + 1} ready`);
+      emitGameSignal("level-start-ready", { level: state.levelIndex + 1 });
+      return;
+    }
     if (state.mode === "completed" || (state.mode === "failed" && state.lives === 0 && state.failureReason === "OUT OF LIVES")) {
       resetGame();
       startGame();
@@ -1313,7 +1444,7 @@
 
     if (state.tideTimeRemaining <= 0) {
       state.tide = state.tide === "EBB" ? "FLOOD" : "EBB";
-      state.tideTimeRemaining += tideDuration;
+      state.tideTimeRemaining += getTideDuration();
       state.tideWarningSecond = 0;
       showToast(`${state.tide} current · direction reversed`);
       emitGameSignal("tide-change", { tide: state.tide });
@@ -1361,11 +1492,28 @@
     showToast(`${completedLevel} complete · +${destinationBonus} destination bonus`);
 
     if (state.levelIndex < levels.length - 1) {
-      state.levelIndex += 1;
-      resetLevelAttempt(true);
-      state.lastTick = timestamp;
+      state.mode = "level-complete";
+      state.failureReason = null;
+      state.ionVelocity = 0;
+      state.ionTarget = null;
+      state.keys.clear();
+      state.selectedNode = -1;
+      state.dangerStatus = "SAFE";
+      syncNodeControls();
+      startScreen.classList.remove("is-failure");
+      startScreen.classList.add("is-complete");
+      startScreen.classList.remove("is-hidden");
+      startEyebrow.textContent = `LEVEL ${state.levelIndex + 1} COMPLETED`;
+      startTitle.textContent = completedLevel;
+      startDescription.textContent = `Safe delivery · final score ${state.score.toString().padStart(4, "0")} · +${destinationBonus} destination bonus.`;
+      startHint.textContent = state.levelIndex === 0 ? "NEXT: TIDAL CHALLENGE" : `NEXT: ${levels[state.levelIndex + 1].toUpperCase()}`;
+      playButton.hidden = true;
+      howButton.hidden = true;
+      retryButton.hidden = false;
+      retryButtonLabel.textContent = `Continue to Level ${state.levelIndex + 2}`;
+      canvas.setAttribute("aria-label", `${completedLevel} complete. Final score ${state.score}. Continue to Level ${state.levelIndex + 2}.`);
       updateHud();
-      showToast(`${levels[state.levelIndex]} · level ${state.levelIndex + 1} begins`);
+      state.lastTick = timestamp;
       return;
     }
 
@@ -1423,6 +1571,26 @@
     state.ionVelocity = (state.ionVelocity + (currentAcceleration + playerAcceleration) * seconds) * drag;
     state.ionVelocity = Math.max(-0.095, Math.min(0.095, state.ionVelocity));
     state.ionProgress = Math.max(0, Math.min(1, state.ionProgress + state.ionVelocity * seconds));
+
+    if (state.levelIndex === 1 && state.fieldGateIndex < tidalFieldGates.length) {
+      const gate = tidalFieldGates[state.fieldGateIndex];
+      if (previousProgress < gate.progress && state.ionProgress >= gate.progress) {
+        if (state.selectedNode === gate.node) {
+          state.fieldGateIndex += 1;
+          showToast(`${nodes[gate.node].name.toUpperCase()} field matched · gate passed`);
+          emitGameSignal("field-gate-passed", { gate: state.fieldGateIndex, field: nodes[gate.node].name });
+        } else {
+          state.ionProgress = Math.max(previousProgress, gate.progress - 0.008);
+          state.ionVelocity = 0;
+          if (timestamp - state.lastGateHintAt >= 2200) {
+            state.lastGateHintAt = timestamp;
+            showToast(`${nodes[gate.node].name.toUpperCase()} field required at this tidal gate`);
+            emitGameSignal("field-gate-warning", { gate: state.fieldGateIndex + 1, field: nodes[gate.node].name });
+          }
+        }
+      }
+    }
+
     awardProgressPoints(state.ionProgress);
 
     if (state.ionProgress >= 1) {
@@ -1469,7 +1637,7 @@
   }
 
   function setIonTargetFromPointer(event, announce) {
-    if (state.mode === "paused" || state.mode === "failed" || state.mode === "completed") return;
+    if (state.mode === "paused" || state.mode === "failed" || state.mode === "completed" || state.mode === "level-complete") return;
     if (state.mode === "ready") startGame();
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
@@ -1535,7 +1703,7 @@
       return;
     }
     const key = event.key.toLowerCase();
-    if (state.mode === "completed") return;
+    if (state.mode === "completed" || state.mode === "level-complete") return;
     if (state.mode === "failed") {
       if (key === "r") retryGame();
       return;
