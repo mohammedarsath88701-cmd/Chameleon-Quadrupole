@@ -33,7 +33,7 @@
       <div class="dashboard-heading">
         <div>
           <p class="eyebrow">YOUR EXPEDITION</p>
-          <h1>Jungle <span>Awakening</span></h1>
+          <h1 id="level-title">Jungle Awakening</h1>
         </div>
         <div class="level-count"><span>LEVEL</span><strong id="level-number">01</strong><span class="level-total">/ 05</span></div>
       </div>
@@ -44,15 +44,16 @@
           <span class="hud-label">MISSION STATUS</span>
           <strong id="status-value" class="status-value" aria-live="polite">Awaiting explorer</strong>
         </div>
-        <div class="hud-card">
+        <div class="hud-card score-card">
           <span class="hud-icon score-icon" aria-hidden="true">◇</span>
           <span class="hud-label">SCORE</span>
           <strong id="score-value">0000</strong>
+          <small id="best-score" class="best-score">BEST 0000</small>
         </div>
-        <div class="hud-card">
+        <div class="hud-card timer-card" id="timer-card">
           <span class="hud-icon timer-icon" aria-hidden="true">◷</span>
-          <span class="hud-label">FIELD TIME</span>
-          <strong id="timer-value">00:00</strong>
+          <span class="hud-label">TIME LEFT</span>
+          <strong id="timer-value" aria-label="Time remaining">01:30</strong>
         </div>
         <div class="hud-card tide-card">
           <span class="hud-icon tide-icon" aria-hidden="true">≈</span>
@@ -63,6 +64,19 @@
           <span class="hud-icon danger-icon" aria-hidden="true">◉</span>
           <span class="hud-label">PREDATOR WATCH</span>
           <strong id="danger-value" aria-live="polite">SAFE</strong>
+        </div>
+        <div class="hud-card lives-card">
+          <span class="hud-icon lives-icon" aria-hidden="true">♥</span>
+          <span class="hud-label">LIVES</span>
+          <strong id="lives-value" aria-live="polite">3</strong>
+        </div>
+        <div class="hud-card energy-card" id="energy-card">
+          <span class="hud-icon energy-icon" aria-hidden="true">✦</span>
+          <span class="hud-label">FIELD ENERGY</span>
+          <strong id="energy-value">100%</strong>
+          <div class="energy-meter" id="energy-meter" role="progressbar" aria-label="Available field energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <span id="energy-meter-fill"></span>
+          </div>
         </div>
       </div>
     </section>

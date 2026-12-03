@@ -11,9 +11,21 @@
   const startTitle = startScreen.querySelector(".start-card h2");
   const startDescription = startScreen.querySelector(".start-description");
   const startHint = startScreen.querySelector(".start-hint");
+  const retryButtonLabel = retryButton.querySelector("span");
+  const levelTitle = document.querySelector("#level-title");
+  const levelNumber = document.querySelector("#level-number");
+  const levelItems = [...document.querySelectorAll(".level-item")];
   const statusValue = document.querySelector("#status-value");
   const scoreValue = document.querySelector("#score-value");
+  const bestScoreValue = document.querySelector("#best-score");
   const timerValue = document.querySelector("#timer-value");
+  const timerCard = document.querySelector("#timer-card");
+  const livesCard = document.querySelector(".lives-card");
+  const livesValue = document.querySelector("#lives-value");
+  const energyValue = document.querySelector("#energy-value");
+  const energyCard = document.querySelector("#energy-card");
+  const energyMeter = document.querySelector("#energy-meter");
+  const energyMeterFill = document.querySelector("#energy-meter-fill");
   const tideLabel = document.querySelector("#tide-label");
   const tideArrow = document.querySelector("#tide-arrow");
   const tideCountdownValue = document.querySelector("#tide-countdown");
@@ -43,6 +55,15 @@
   const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff"];
   const nodeAccelerations = [0.052, 0.068, 0.082, 0.06];
   const tideDuration = 10000;
+  const levelDuration = 90;
+  const maximumLives = 3;
+  const maximumEnergy = 100;
+  const energyDrainRate = 12;
+  const energyRechargeRate = 8;
+  const pathCheckpointCount = 10;
+  const pathCheckpointPoints = 10;
+  const destinationBonus = 100;
+  const bestScoreStorageKey = "chameleon-quadrupole-best-score";
   const movementKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
   const nodes = [
     { x: 0.33, y: 0.29, name: "Red" },
@@ -59,6 +80,15 @@
   const state = {
     mode: "ready",
     score: 0,
+    bestScore: 0,
+    bestScoreStorageAvailable: true,
+    levelIndex: 0,
+    scoreCheckpoint: 0,
+    lives: maximumLives,
+    energy: maximumEnergy,
+    levelTimeRemaining: levelDuration,
+    timeWarningSent: false,
+    energyWarningSent: false,
     elapsed: 0,
     ionProgress: 0.01,
     ionVelocity: 0,
@@ -75,6 +105,7 @@
     dangerObstacleIndex: -1,
     collisionEffect: null,
     retryReadyAt: 0,
+    failureReason: null,
     tide: "EBB",
     tideTimeRemaining: tideDuration,
     tideWarningSecond: 0,
@@ -858,9 +889,35 @@
     return `${minutes}:${remaining}`;
   }
 
+  function updateLevelHud() {
+    levelNumber.textContent = (state.levelIndex + 1).toString().padStart(2, "0");
+    levelTitle.textContent = levels[state.levelIndex];
+    levelItems.forEach((item, index) => {
+      const completed = index < state.levelIndex || (state.mode === "completed" && index === state.levelIndex);
+      const current = index === state.levelIndex && state.mode !== "completed";
+      item.classList.toggle("is-current", current);
+      item.classList.toggle("is-complete", completed);
+      item.classList.toggle("is-upcoming", !current && !completed);
+      if (current) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+      item.querySelector(".level-state").textContent = completed ? "DONE" : current ? "NOW" : "SOON";
+    });
+  }
+
   function updateHud() {
+    updateLevelHud();
     scoreValue.textContent = state.score.toString().padStart(4, "0");
-    timerValue.textContent = formatTime(state.elapsed);
+    bestScoreValue.textContent = `BEST ${state.bestScore.toString().padStart(4, "0")}`;
+    timerValue.textContent = formatTime(Math.ceil(Math.max(0, state.levelTimeRemaining)));
+    timerValue.setAttribute("aria-label", `${Math.ceil(Math.max(0, state.levelTimeRemaining))} seconds remaining`);
+    timerCard.classList.toggle("is-warning", state.mode !== "ready" && state.mode !== "completed" && state.levelTimeRemaining <= 15);
+    livesValue.textContent = state.lives.toString();
+    livesCard.classList.toggle("is-warning", state.lives <= 1);
+    const energy = Math.round(state.energy);
+    energyValue.textContent = `${energy}%`;
+    energyMeter.setAttribute("aria-valuenow", energy.toString());
+    energyMeterFill.style.width = `${energy}%`;
+    energyCard.classList.toggle("is-warning", state.energy <= 25);
     ionPositionValue.textContent = `PATH ${Math.round(state.ionProgress * 100).toString().padStart(2, "0")}%`;
     tideLabel.textContent = state.tide;
     tideArrow.textContent = state.tide === "EBB" ? "→" : "←";
@@ -874,12 +931,49 @@
       ready: "Awaiting explorer",
       playing: state.dangerStatus,
       paused: "Expedition paused",
-      failed: state.dangerStatus
+      failed: state.failureReason || "TRY AGAIN",
+      completed: "Expedition complete"
     };
     statusValue.textContent = state.mode === "playing" && state.dangerStatus !== "WARNING"
       && performance.now() < state.movementFeedbackUntil
       ? "Ion responding"
       : status[state.mode];
+  }
+
+  function loadBestScore() {
+    try {
+      const storedScore = window.localStorage.getItem(bestScoreStorageKey);
+      const score = storedScore === null ? 0 : Number(storedScore);
+      if (!Number.isSafeInteger(score) || score < 0) {
+        console.warn("Stored best score is invalid; starting with zero.");
+        return 0;
+      }
+      return score;
+    } catch (error) {
+      state.bestScoreStorageAvailable = false;
+      console.warn("Unable to read the best score from localStorage.", error);
+      showToast("Best score storage is unavailable in this browser");
+      return 0;
+    }
+  }
+
+  function awardPoints(points, reason) {
+    if (points <= 0) return;
+    state.score += points;
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+      if (state.bestScoreStorageAvailable) {
+        try {
+          window.localStorage.setItem(bestScoreStorageKey, state.bestScore.toString());
+        } catch (error) {
+          state.bestScoreStorageAvailable = false;
+          console.warn("Unable to save the best score to localStorage.", error);
+          showToast("Best score could not be saved");
+        }
+      }
+    }
+    updateHud();
+    emitGameSignal("score-change", { score: state.score, points, reason });
   }
 
   function emitGameSignal(type, detail = {}) {
@@ -922,18 +1016,18 @@
   }
 
   function startGame() {
-    if (state.mode === "playing" || state.mode === "failed") return;
+    if (state.mode === "playing" || state.mode === "failed" || state.mode === "completed") return;
     state.lastTimestamp = performance.now();
     state.tideTimeRemaining = tideDuration;
     state.tideWarningSecond = 0;
     state.tideBlend = state.tide === "EBB" ? 0 : 1;
     state.lastTick = state.lastTimestamp;
     setMode("playing");
-    showToast(`${levels[0]} · expedition started`);
+    showToast(`${levels[state.levelIndex]} · expedition started`);
   }
 
   function togglePause() {
-    if (state.mode === "failed") return;
+    if (state.mode === "failed" || state.mode === "completed") return;
     if (state.mode === "ready") {
       startGame();
     } else {
@@ -945,9 +1039,13 @@
 
   function activateNode(index) {
     if (index < 0 || index >= nodes.length) return;
-    if (state.mode === "failed") return;
+    if (state.mode === "failed" || state.mode === "completed") return;
     if (state.mode === "ready") startGame();
     if (state.mode === "paused") return;
+    if (state.selectedNode !== index && state.energy <= 0) {
+      showToast("Field energy depleted · wait to recharge");
+      return;
+    }
     state.selectedNode = state.selectedNode === index ? -1 : index;
     syncNodeControls();
     showToast(state.selectedNode < 0 ? "Pigment field released" : `${nodes[index].name} field · ${state.tide.toLowerCase()} current`);
@@ -982,22 +1080,26 @@
       dialogEyebrow.textContent = "FIELD GUIDE";
       dialogTitle.textContent = "How to play";
       dialogContent.innerHTML = `
-        <p>Help the wandering ion find the glowing destination. Watch the current: it reverses between ebb and flood.</p>
+        <p>Guide the ion safely to the destination through all five levels. Each level gives you 90 seconds and three expedition lives.</p>
         <ul>
           <li>Use <kbd>W</kbd>/<kbd>D</kbd> or <kbd>↑</kbd>/<kbd>→</kbd> to advance and <kbd>A</kbd>/<kbd>S</kbd> or <kbd>←</kbd>/<kbd>↓</kbd> to reverse along the tube. Click a tube point to guide the ion there.</li>
           <li>Press <kbd>1</kbd>–<kbd>4</kbd> or click a node to shift its pigment field.</li>
+          <li>Earn points for each 10% of new route progress and a 100-point bonus for a safe delivery. Your best score is saved in this browser.</li>
+          <li>Active nodes use 12% energy per second; energy recharges at 8% per second while no node is selected.</li>
           <li>Watch the predator indicator. Reverse or tune a node when an active eye guards the route.</li>
-          <li>Press <kbd>SPACE</kbd> to pause or resume your expedition.</li>
-          <li>Reach the destination to earn points. Avoid the watchful predator eyes.</li>
+          <li>A collision or timeout costs one life. Press <kbd>SPACE</kbd> to pause or resume your expedition.</li>
         </ul>`;
       dialogAction.innerHTML = 'Understood <span class="button-arrow" aria-hidden="true">→</span>';
     }
     if (!dialog.open) dialog.showModal();
   }
 
-  function resetGame() {
-    state.score = 0;
+  function resetLevelAttempt(resetScoreProgress) {
     state.elapsed = 0;
+    state.levelTimeRemaining = levelDuration;
+    state.timeWarningSent = false;
+    state.energy = maximumEnergy;
+    state.energyWarningSent = false;
     state.ionProgress = 0.01;
     state.ionVelocity = 0;
     state.ionTarget = null;
@@ -1014,9 +1116,18 @@
     state.dangerObstacleIndex = -1;
     state.collisionEffect = null;
     state.retryReadyAt = 0;
+    state.failureReason = null;
+    if (resetScoreProgress) state.scoreCheckpoint = 0;
     state.lastTimestamp = performance.now();
-    resetStartScreen();
     syncNodeControls();
+  }
+
+  function resetGame() {
+    state.score = 0;
+    state.levelIndex = 0;
+    state.lives = maximumLives;
+    resetLevelAttempt(true);
+    resetStartScreen();
     setMode("ready");
     updateHud();
     showToast("Expedition reset · ready when you are");
@@ -1076,60 +1187,76 @@
 
   function resetStartScreen() {
     startScreen.classList.remove("is-failure");
+    startScreen.classList.remove("is-complete");
     startEyebrow.textContent = "A LIVING PUZZLE AWAITS";
     startTitle.innerHTML = "Into the <span>canopy</span>";
     startDescription.textContent = "Guide a drifting ion through a world that changes with every tide.";
     startHint.innerHTML = "<kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE";
     playButton.hidden = false;
     retryButton.hidden = true;
+    retryButtonLabel.textContent = "Retry expedition";
     howButton.hidden = false;
   }
 
-  function triggerCollision(collision, point, width, height, timestamp) {
+  function triggerFailure(collision, point, width, height, timestamp) {
     if (state.mode === "failed") return;
     const messages = {
       predator: "An active predator eye struck the ion.",
       tube: "The ion drifted outside the energy tube.",
-      boundary: "The ion reached the edge of the game area."
+      boundary: "The ion reached the edge of the game area.",
+      timeout: "The level timer reached zero."
     };
     const headlines = {
       predator: "Predator strike",
       tube: "Path lost",
-      boundary: "Boundary hit"
+      boundary: "Boundary hit",
+      timeout: "Time ran out"
     };
     state.mode = "failed";
-    state.dangerStatus = "COLLISION";
+    state.dangerStatus = collision.type === "timeout" ? "SAFE" : "COLLISION";
+    state.lives = Math.max(0, state.lives - 1);
+    state.failureReason = collision.type === "timeout" ? "TIME UP" : "COLLISION";
     state.ionVelocity = 0;
     state.ionTarget = null;
     state.keys.clear();
-    state.collisionEffect = {
-      x: point.x / width,
-      y: point.y / height,
-      startedAt: timestamp
-    };
+    state.collisionEffect = collision.type === "timeout"
+      ? null
+      : { x: point.x / width, y: point.y / height, startedAt: timestamp };
     state.retryReadyAt = timestamp + 850;
     startScreen.classList.add("is-failure");
     startScreen.classList.remove("is-hidden");
-    startEyebrow.textContent = "COLLISION DETECTED";
+    startEyebrow.textContent = collision.type === "timeout" ? "LEVEL TIMER EXPIRED" : "COLLISION DETECTED";
     startTitle.textContent = headlines[collision.type];
     startDescription.textContent = messages[collision.type];
     startHint.textContent = "RECOVERY INITIALIZING…";
     playButton.hidden = true;
     retryButton.hidden = true;
     howButton.hidden = true;
-    canvas.setAttribute("aria-label", `Collision detected. ${messages[collision.type]} Retry is available shortly.`);
+    const failureLabel = collision.type === "timeout" ? "Time expired." : "Collision detected.";
+    canvas.setAttribute("aria-label", `${failureLabel} ${messages[collision.type]} ${state.lives} lives remain.`);
     updateHud();
-    showToast(`COLLISION · ${messages[collision.type]}`);
-    emitGameSignal("collision", { type: collision.type });
+    showToast(`LIFE LOST · ${messages[collision.type]} ${state.lives} remaining`);
+    emitGameSignal("life-lost", { lives: state.lives, cause: collision.type });
+    emitGameSignal(collision.type === "timeout" ? "time-expired" : "collision", { type: collision.type });
   }
 
   function updateFailureState(timestamp) {
-    if (state.mode !== "failed" || state.dangerStatus !== "COLLISION" || timestamp < state.retryReadyAt) return;
-    state.dangerStatus = "TRY AGAIN";
-    startEyebrow.textContent = "EXPEDITION INTERRUPTED";
-    startTitle.textContent = "Try again";
-    startDescription.textContent = "Reset the ion and use the nodes to find a safer passage.";
-    startHint.textContent = "PRESS R TO RETRY";
+    if (state.mode !== "failed" || timestamp < state.retryReadyAt || state.failureReason === "TRY AGAIN" || state.failureReason === "OUT OF LIVES") return;
+    if (state.lives > 0) {
+      state.failureReason = "TRY AGAIN";
+      startEyebrow.textContent = "EXPEDITION INTERRUPTED";
+      startTitle.textContent = "Try again";
+      startDescription.textContent = `${state.lives} ${state.lives === 1 ? "life" : "lives"} remain. Restart this level and try a new route.`;
+      startHint.textContent = "PRESS R OR RETRY LEVEL";
+      retryButtonLabel.textContent = "Retry level";
+    } else {
+      state.failureReason = "OUT OF LIVES";
+      startEyebrow.textContent = "EXPEDITION OVER";
+      startTitle.textContent = "Out of lives";
+      startDescription.textContent = "No lives remain. Start a new expedition to try again.";
+      startHint.textContent = "START A NEW EXPEDITION";
+      retryButtonLabel.textContent = "New expedition";
+    }
     retryButton.hidden = false;
     retryButton.focus();
     updateHud();
@@ -1137,8 +1264,16 @@
   }
 
   function retryGame() {
-    if (state.mode !== "failed" || state.dangerStatus !== "TRY AGAIN") return;
-    resetGame();
+    if (state.mode === "completed" || (state.mode === "failed" && state.lives === 0 && state.failureReason === "OUT OF LIVES")) {
+      resetGame();
+      startGame();
+      emitGameSignal("new-expedition");
+      return;
+    }
+    if (state.mode !== "failed" || state.failureReason !== "TRY AGAIN") return;
+    resetLevelAttempt(false);
+    resetStartScreen();
+    setMode("ready");
     startGame();
     emitGameSignal("retry");
   }
@@ -1189,11 +1324,91 @@
     state.tideBlend += (targetBlend - state.tideBlend) * transition;
   }
 
+  function updateEnergy(delta) {
+    if (state.selectedNode >= 0) {
+      state.energy = Math.max(0, state.energy - energyDrainRate * delta / 1000);
+      if (state.energy === 0) {
+        state.selectedNode = -1;
+        syncNodeControls();
+        showToast("Field energy depleted · controls recharging");
+        emitGameSignal("energy-depleted");
+      }
+    } else {
+      state.energy = Math.min(maximumEnergy, state.energy + energyRechargeRate * delta / 1000);
+    }
+
+    if (state.energy <= 25 && !state.energyWarningSent) {
+      state.energyWarningSent = true;
+      showToast("Low field energy · release the node to recharge");
+      emitGameSignal("energy-low", { energy: Math.round(state.energy) });
+    } else if (state.energy > 25) {
+      state.energyWarningSent = false;
+    }
+  }
+
+  function awardProgressPoints(progress) {
+    const checkpoint = Math.min(pathCheckpointCount, Math.floor(progress * pathCheckpointCount));
+    if (checkpoint <= state.scoreCheckpoint) return;
+    const points = (checkpoint - state.scoreCheckpoint) * pathCheckpointPoints;
+    state.scoreCheckpoint = checkpoint;
+    awardPoints(points, "tube-progress");
+  }
+
+  function finishLevel(timestamp) {
+    const completedLevel = levels[state.levelIndex];
+    awardPoints(destinationBonus, "safe-destination");
+    emitGameSignal("level-complete", { level: state.levelIndex + 1, bonus: destinationBonus });
+    showToast(`${completedLevel} complete · +${destinationBonus} destination bonus`);
+
+    if (state.levelIndex < levels.length - 1) {
+      state.levelIndex += 1;
+      resetLevelAttempt(true);
+      state.lastTick = timestamp;
+      updateHud();
+      showToast(`${levels[state.levelIndex]} · level ${state.levelIndex + 1} begins`);
+      return;
+    }
+
+    state.mode = "completed";
+    state.failureReason = null;
+    state.ionVelocity = 0;
+    state.ionTarget = null;
+    state.keys.clear();
+    state.selectedNode = -1;
+    state.dangerStatus = "SAFE";
+    syncNodeControls();
+    startScreen.classList.remove("is-failure");
+    startScreen.classList.add("is-complete");
+    startScreen.classList.remove("is-hidden");
+    startEyebrow.textContent = "ALL FIVE LEVELS COMPLETE";
+    startTitle.textContent = "Expedition mastered";
+    startDescription.textContent = `Final score ${state.score.toString().padStart(4, "0")} · best score ${state.bestScore.toString().padStart(4, "0")}.`;
+    startHint.textContent = "THE CANOPY IS YOURS";
+    playButton.hidden = true;
+    howButton.hidden = true;
+    retryButton.hidden = false;
+    retryButtonLabel.textContent = "New expedition";
+    canvas.setAttribute("aria-label", `All five levels complete. Final score ${state.score}.`);
+    updateHud();
+    emitGameSignal("expedition-complete", { score: state.score, bestScore: state.bestScore });
+  }
+
   function updateGame(timestamp, delta) {
     if (state.mode !== "playing") return;
     const { width, height } = sceneSize();
     if (!width || !height) return;
     state.elapsed += delta / 1000;
+    state.levelTimeRemaining = Math.max(0, state.levelTimeRemaining - delta / 1000);
+    if (state.levelTimeRemaining === 0) {
+      triggerFailure({ type: "timeout" }, ionPoint(width, height), width, height, timestamp);
+      return;
+    }
+    if (state.levelTimeRemaining <= 15 && !state.timeWarningSent) {
+      state.timeWarningSent = true;
+      showToast("15 seconds remaining in this level");
+      emitGameSignal("time-low", { seconds: 15 });
+    }
+    updateEnergy(delta);
     updateTide(delta);
 
     const steering = getSteeringInput();
@@ -1208,27 +1423,24 @@
     state.ionVelocity = (state.ionVelocity + (currentAcceleration + playerAcceleration) * seconds) * drag;
     state.ionVelocity = Math.max(-0.095, Math.min(0.095, state.ionVelocity));
     state.ionProgress = Math.max(0, Math.min(1, state.ionProgress + state.ionVelocity * seconds));
+    awardProgressPoints(state.ionProgress);
 
-    const delivered = state.ionProgress >= 1;
-    if (delivered) {
-      state.ionProgress = 0.035;
+    if (state.ionProgress >= 1) {
+      state.ionProgress = 1;
       state.ionVelocity = 0;
       state.ionTarget = null;
-      state.score += 100;
-      showToast("Ion delivered · +100");
-      emitGameSignal("ion-delivered", { score: state.score });
+      finishLevel(timestamp);
+      return;
     }
 
-    const movementDirection = delivered ? 1 : Math.sign(state.ionProgress - previousProgress);
+    const movementDirection = Math.sign(state.ionProgress - previousProgress);
     if (steering) state.movementFeedbackUntil = timestamp + 650;
     const point = ionPoint(width, height);
     updatePredatorAwareness(point, width, height);
-    if (!delivered) {
-      const collision = detectCollision(point, width, height);
-      if (collision) {
-        triggerCollision(collision, point, width, height, timestamp);
-        return;
-      }
+    const collision = detectCollision(point, width, height);
+    if (collision) {
+      triggerFailure(collision, point, width, height, timestamp);
+      return;
     }
 
     const safePoint = ionPoint(width, height);
@@ -1257,7 +1469,7 @@
   }
 
   function setIonTargetFromPointer(event, announce) {
-    if (state.mode === "paused" || state.mode === "failed") return;
+    if (state.mode === "paused" || state.mode === "failed" || state.mode === "completed") return;
     if (state.mode === "ready") startGame();
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
@@ -1323,6 +1535,7 @@
       return;
     }
     const key = event.key.toLowerCase();
+    if (state.mode === "completed") return;
     if (state.mode === "failed") {
       if (key === "r") retryGame();
       return;
@@ -1355,6 +1568,7 @@
     });
   }
 
+  state.bestScore = loadBestScore();
   resizeCanvas();
   syncNodeControls();
   updateHud();
