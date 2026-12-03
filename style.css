@@ -21,8 +21,9 @@ body {
   margin: 0;
   overflow-x: hidden;
   background:
-    radial-gradient(ellipse at 12% 4%, rgba(32, 113, 71, .22), transparent 31rem),
-    radial-gradient(ellipse at 92% 38%, rgba(41, 96, 95, .15), transparent 29rem),
+    radial-gradient(ellipse at 9% 8%, rgba(32, 144, 82, .25), transparent 34rem),
+    radial-gradient(ellipse at 92% 34%, rgba(37, 127, 131, .18), transparent 31rem),
+    radial-gradient(ellipse at 66% 100%, rgba(94, 61, 138, .12), transparent 36rem),
     linear-gradient(135deg, #061711 0%, #091d17 50%, #071711 100%);
   color: var(--ink);
 }
@@ -30,13 +31,14 @@ body {
 button { font: inherit; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 
-.ambient { position: fixed; z-index: -1; width: 34rem; height: 34rem; border: 1px solid rgba(98, 200, 136, .08); border-radius: 47% 53% 62% 38%; pointer-events: none; }
+.ambient { position: fixed; z-index: 0; width: 34rem; height: 34rem; border: 1px solid rgba(98, 200, 136, .1); border-radius: 47% 53% 62% 38%; filter: drop-shadow(0 0 24px rgba(67, 206, 126, .08)); pointer-events: none; }
 .ambient::before, .ambient::after { position: absolute; inset: 12%; border: 1px solid rgba(98, 200, 136, .06); border-radius: inherit; content: ""; transform: rotate(38deg); }
 .ambient::after { inset: 24%; transform: rotate(-24deg); }
-.ambient-one { top: -19rem; left: -13rem; transform: rotate(24deg); }
-.ambient-two { right: -24rem; bottom: -19rem; border-color: rgba(114, 110, 211, .08); transform: rotate(-30deg); }
+.ambient-one { top: -19rem; left: -13rem; transform: rotate(24deg); animation: canopy-drift 32s ease-in-out infinite alternate; }
+.ambient-two { right: -24rem; bottom: -19rem; border-color: rgba(148, 111, 226, .12); filter: drop-shadow(0 0 28px rgba(130, 93, 214, .1)); transform: rotate(-30deg); animation: canopy-drift 38s ease-in-out infinite alternate-reverse; }
+@keyframes canopy-drift { from { translate: 0 0; } to { translate: 18px 14px; } }
 
-.app-shell { width: min(1440px, 100%); margin: 0 auto; padding: 22px 42px 18px; }
+.app-shell { position: relative; z-index: 1; width: min(1440px, 100%); margin: 0 auto; padding: 22px 42px 18px; }
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding-bottom: 18px; border-bottom: 1px solid rgba(167, 202, 174, .11); }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; }
 .brand-mark { display: grid; width: 38px; height: 38px; grid-template: repeat(2, 1fr) / repeat(2, 1fr); gap: 4px; padding: 7px; border: 1px solid rgba(142, 235, 181, .28); border-radius: 12px; background: rgba(42, 105, 69, .2); transform: rotate(-8deg); }
