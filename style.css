@@ -71,7 +71,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--mint); outline-
 .level-count { display: flex; align-items: baseline; gap: 7px; color: #95a99b; font-family: "DM Mono", Consolas, monospace; font-size: 9px; letter-spacing: .1em; }
 .level-count strong { margin-left: 4px; color: var(--mint); font-size: 20px; font-weight: 500; }
 .level-count .level-total { color: #61796a; }
-.hud-row { display: grid; grid-template-columns: 1.65fr 1fr 1fr 1fr; gap: 10px; }
+.hud-row { display: grid; grid-template-columns: 1.35fr repeat(4, 1fr); gap: 10px; }
 .hud-card { position: relative; display: grid; min-height: 64px; grid-template: auto auto / 23px 1fr; align-content: center; column-gap: 8px; padding: 10px 13px; border: 1px solid var(--panel-border); border-radius: 12px; background: linear-gradient(110deg, rgba(16, 43, 31, .87), rgba(11, 32, 26, .76)); }
 .hud-icon { grid-row: span 2; align-self: center; font-size: 20px; line-height: 1; text-align: center; }
 .status-icon { color: var(--mint); }
@@ -87,6 +87,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--mint); outline-
 .tide-card.is-warning { border-color: rgba(255, 205, 117, .4); box-shadow: 0 0 16px rgba(255, 205, 117, .08); }
 .tide-card.is-warning .tide-countdown { color: var(--amber); animation: tide-countdown-pulse .75s ease-in-out infinite alternate; }
 @keyframes tide-countdown-pulse { to { opacity: .58; } }
+.danger-icon { color: var(--green); }
+.danger-card strong { color: var(--green); font-size: 11px; }
+.danger-card.is-warning { border-color: rgba(255, 205, 117, .38); }
+.danger-card.is-warning .danger-icon, .danger-card.is-warning strong { color: var(--amber); }
+.danger-card.is-danger { border-color: rgba(255, 95, 120, .5); background: linear-gradient(110deg, rgba(91, 29, 42, .62), rgba(38, 21, 28, .76)); box-shadow: 0 0 18px rgba(255, 95, 120, .12); }
+.danger-card.is-danger .danger-icon, .danger-card.is-danger strong { color: var(--red); }
+.danger-card.is-danger .danger-icon { animation: danger-eye-pulse .65s ease-in-out infinite alternate; }
+@keyframes danger-eye-pulse { to { opacity: .48; text-shadow: 0 0 10px var(--red); } }
 
 .play-layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; }
 .panel { border: 1px solid var(--panel-border); border-radius: 15px; background: linear-gradient(145deg, rgba(14, 39, 28, .9), rgba(9, 29, 23, .93)); box-shadow: 0 12px 40px rgba(0, 0, 0, .13); }

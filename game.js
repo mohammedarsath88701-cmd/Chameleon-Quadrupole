@@ -12,6 +12,8 @@
   const tideArrow = document.querySelector("#tide-arrow");
   const tideCountdownValue = document.querySelector("#tide-countdown");
   const tideCard = document.querySelector(".tide-card");
+  const dangerValue = document.querySelector("#danger-value");
+  const predatorCard = document.querySelector("#predator-card");
   const ionPositionValue = document.querySelector("#ion-position");
   const toast = document.querySelector("#game-toast");
   const dialog = document.querySelector("#info-dialog");
@@ -43,8 +45,9 @@
     { x: 0.28, y: 0.66, name: "Purple" }
   ];
   const predators = [
-    { x: 0.49, y: 0.17, scale: 1 },
-    { x: 0.84, y: 0.48, scale: 0.8 }
+    { progress: 0.2, name: "Verdant eye", color: "#77e59a", cycle: 12, activeFor: 5, phase: 0, scale: 0.82 },
+    { progress: 0.52, name: "Amber eye", color: "#ffd66e", cycle: 15, activeFor: 6, phase: 8, scale: 1 },
+    { progress: 0.82, name: "Crimson eye", color: "#ff647d", cycle: 18, activeFor: 7, phase: 12, scale: 0.9 }
   ];
   const particles = [];
   const state = {
@@ -62,6 +65,8 @@
     keys: new Set(),
     selectedNode: -1,
     hoveredNode: -1,
+    dangerStatus: "SAFE",
+    dangerObstacleIndex: -1,
     tide: "EBB",
     tideTimeRemaining: tideDuration,
     tideWarningSecond: 0,
@@ -446,29 +451,103 @@
     context.restore();
   }
 
+  function isPredatorActive(eye) {
+    return (state.elapsed + eye.phase) % eye.cycle < eye.activeFor;
+  }
+
+  function drawObstacleZones(width, height, time) {
+    predators.forEach((eye) => {
+      const active = isPredatorActive(eye);
+      const start = Math.max(0, eye.progress - 0.045);
+      const end = Math.min(1, eye.progress + 0.045);
+      context.save();
+      context.beginPath();
+      for (let step = 0; step <= 16; step += 1) {
+        const progress = start + (end - start) * step / 16;
+        const point = pointOnPath(progress, width, height);
+        if (step === 0) context.moveTo(point.x, point.y);
+        else context.lineTo(point.x, point.y);
+      }
+      context.strokeStyle = active ? eye.color : "#77c98b";
+      context.globalAlpha = active ? 0.34 + (state.reducedMotion ? 0 : (Math.sin(time * 0.006) + 1) * 0.08) : 0.11;
+      context.lineWidth = Math.max(16, width * 0.024);
+      context.lineCap = "round";
+      context.shadowBlur = active ? 18 : 5;
+      context.shadowColor = eye.color;
+      context.stroke();
+      context.globalAlpha = active ? 0.85 : 0.35;
+      context.lineWidth = 1.3;
+      context.setLineDash(active ? [4, 5] : [2, 7]);
+      context.lineDashOffset = state.reducedMotion ? 0 : -time * 0.018;
+      context.stroke();
+      context.restore();
+    });
+  }
+
   function drawPredator(eye, width, height, time, index) {
-    const x = eye.x * width;
-    const y = eye.y * height;
-    const blink = Math.sin(time * 0.00045 + index * 2.2) > 0.98 ? 0.15 : 1;
+    const point = pointOnPath(eye.progress, width, height);
+    const x = point.x;
+    const y = point.y;
+    const active = isPredatorActive(eye);
+    const color = active ? eye.color : "#718d79";
+    const blink = state.reducedMotion ? 1 : Math.sin(time * 0.00045 + index * 2.2) > 0.98 ? 0.14 : 1;
     context.save();
     context.translate(x, y);
-    context.globalAlpha = 0.82;
-    context.fillStyle = "rgba(4, 19, 17, 0.78)";
-    context.shadowBlur = 14;
-    context.shadowColor = "rgba(195, 93, 154, 0.35)";
+    context.globalAlpha = active ? 0.9 : 0.48;
+    context.strokeStyle = "rgba(35, 91, 56, 0.9)";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(-26, -16);
+    context.bezierCurveTo(-16, -24, 6, 21, 25, 13);
+    context.stroke();
+    drawLeaf(-20, -14, -1, 8, "#4e9f63", 0.55);
+    drawLeaf(20, 12, 1, 9, "#3c8758", 0.62);
+    drawLeaf(2, -20, -1, 7, "#63b879", 0.48);
+    context.beginPath();
+    context.arc(0, 0, 28 + (active && !state.reducedMotion ? Math.sin(time * 0.005) * 2 : 0), 0, Math.PI * 2);
+    context.strokeStyle = color;
+    context.globalAlpha = active ? 0.22 : 0.06;
+    context.lineWidth = 1;
+    context.setLineDash([3, 5]);
+    context.stroke();
+    context.setLineDash([]);
+    context.globalAlpha = active ? 0.9 : 0.55;
+    const eyeGradient = context.createRadialGradient(-4, -4, 1, 0, 0, 23 * eye.scale);
+    eyeGradient.addColorStop(0, active ? eye.color : "#52675a");
+    eyeGradient.addColorStop(1, "rgba(3, 18, 15, 0.97)");
+    context.fillStyle = eyeGradient;
+    context.shadowBlur = active ? 18 : 5;
+    context.shadowColor = color;
     context.beginPath();
     context.ellipse(0, 0, 19 * eye.scale, 10 * eye.scale * blink, 0, 0, Math.PI * 2);
     context.fill();
     context.shadowBlur = 0;
-    context.strokeStyle = "rgba(217, 132, 196, 0.6)";
+    context.strokeStyle = color;
     context.lineWidth = 1;
     context.stroke();
     context.beginPath();
-    context.arc(0, 0, 4 * eye.scale * blink, 0, Math.PI * 2);
-    context.fillStyle = "#e8a4d5";
-    context.shadowBlur = 9;
-    context.shadowColor = "#df6fbc";
+    context.ellipse(1, 0, 3.2 * eye.scale, 5 * eye.scale * blink, 0, 0, Math.PI * 2);
+    context.fillStyle = active ? "#f5ffd9" : "#899b8d";
+    context.shadowBlur = active ? 9 : 0;
+    context.shadowColor = color;
     context.fill();
+    context.beginPath();
+    context.arc(1.5, 0, 1.6 * eye.scale * blink, 0, Math.PI * 2);
+    context.fillStyle = "#14281d";
+    context.fill();
+    if (active) {
+      for (let particle = 0; particle < 3; particle += 1) {
+        const angle = (state.reducedMotion ? 0 : time * 0.0012) + particle * Math.PI * 2 / 3 + index;
+        const radius = 24 + (state.reducedMotion ? 0 : Math.sin(time * 0.003 + particle) * 2);
+        context.beginPath();
+        context.arc(Math.cos(angle) * radius, Math.sin(angle) * radius * 0.55, 1.5, 0, Math.PI * 2);
+        context.fillStyle = color;
+        context.globalAlpha = 0.75;
+        context.shadowBlur = 8;
+        context.shadowColor = color;
+        context.fill();
+      }
+    }
     context.restore();
   }
 
@@ -701,6 +780,7 @@
     context.clearRect(0, 0, width, height);
     drawBackground(width, height, timestamp);
     drawEnergyTube(width, height, timestamp);
+    drawObstacleZones(width, height, timestamp);
     drawNodeConnections(width, height, timestamp);
     drawTubeParticles(width, height, timestamp);
     drawCurrentArrows(width, height);
@@ -727,6 +807,9 @@
     tideArrow.textContent = state.tide === "EBB" ? "→" : "←";
     tideCountdownValue.textContent = formatTime(Math.ceil(Math.max(0, state.tideTimeRemaining) / 1000));
     tideCard.classList.toggle("is-warning", state.tideTimeRemaining <= 3000);
+    dangerValue.textContent = state.dangerStatus;
+    predatorCard.classList.toggle("is-warning", state.dangerStatus === "WARNING");
+    predatorCard.classList.toggle("is-danger", state.dangerStatus === "DANGER");
     const status = {
       ready: "Awaiting explorer",
       playing: "Ion in transit",
@@ -764,7 +847,7 @@
     state.mode = mode;
     if (mode === "playing") {
       startScreen.classList.add("is-hidden");
-      canvas.setAttribute("aria-label", "Jungle puzzle scene. Use W or D and the up or right arrows to advance along the energy tube. Use A or S and the left or down arrows to reverse. Click a tube point to guide the ion.");
+      canvas.setAttribute("aria-label", "Jungle puzzle scene with a winding energy tube and timed predator eyes. Use W or D and the up or right arrows to advance; use A or S and the left or down arrows to reverse. Click a tube point to guide the ion.");
     } else if (mode === "ready") {
       startScreen.classList.remove("is-hidden");
       canvas.setAttribute("aria-label", "Jungle puzzle scene. Press Play Game to begin.");
@@ -834,6 +917,7 @@
         <ul>
           <li>Use <kbd>W</kbd>/<kbd>D</kbd> or <kbd>↑</kbd>/<kbd>→</kbd> to advance and <kbd>A</kbd>/<kbd>S</kbd> or <kbd>←</kbd>/<kbd>↓</kbd> to reverse along the tube. Click a tube point to guide the ion there.</li>
           <li>Press <kbd>1</kbd>–<kbd>4</kbd> or click a node to shift its pigment field.</li>
+          <li>Watch the predator indicator. Reverse or tune a node when an active eye guards the route.</li>
           <li>Press <kbd>SPACE</kbd> to pause or resume your expedition.</li>
           <li>Reach the destination to earn points. Avoid the watchful predator eyes.</li>
         </ul>`;
@@ -857,6 +941,9 @@
     state.tideTimeRemaining = tideDuration;
     state.tideWarningSecond = 0;
     state.tideBlend = 0;
+    state.dangerStatus = "SAFE";
+    state.dangerObstacleIndex = -1;
+    state.predatorImmunityUntil = 0;
     state.lastTimestamp = performance.now();
     syncNodeControls();
     setMode("ready");
@@ -867,10 +954,38 @@
 
   function checkPredatorCollision(point, width, height) {
     return predators.some((eye) => {
-      const dx = point.x - eye.x * width;
-      const dy = point.y - eye.y * height;
-      return Math.hypot(dx, dy) < 22 * eye.scale;
+      if (!isPredatorActive(eye)) return false;
+      const predatorPoint = pointOnPath(eye.progress, width, height);
+      return Math.hypot(point.x - predatorPoint.x, point.y - predatorPoint.y) < 15 * eye.scale;
     });
+  }
+
+  function updatePredatorAwareness() {
+    let nearestIndex = -1;
+    let nearestDistance = Infinity;
+    predators.forEach((eye, index) => {
+      const distance = Math.abs(state.ionProgress - eye.progress);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = index;
+      }
+    });
+    state.dangerObstacleIndex = nearestIndex;
+
+    const nearest = predators[nearestIndex];
+    const active = nearest && isPredatorActive(nearest);
+    const nextStatus = active && nearestDistance < 0.035
+      ? "DANGER"
+      : nearestDistance < 0.11
+        ? "WARNING"
+        : "SAFE";
+    if (nextStatus === state.dangerStatus) return;
+    state.dangerStatus = nextStatus;
+    if (nextStatus === "DANGER") {
+      showToast("Predator danger zone · reverse or change field");
+    } else if (nextStatus === "WARNING") {
+      showToast(`Predator nearby · ${nearest.name} eye ahead`);
+    }
   }
 
   function getSteeringInput() {
@@ -949,6 +1064,7 @@
     const movementDirection = delivered ? 1 : Math.sign(state.ionProgress - previousProgress);
     if (steering) state.movementFeedbackUntil = timestamp + 650;
     const point = ionPoint(width, height);
+    updatePredatorAwareness();
     if (!delivered && timestamp >= state.predatorImmunityUntil && checkPredatorCollision(point, width, height)) {
       state.ionProgress = Math.max(0, previousProgress - 0.006);
       state.ionVelocity = -0.012;
