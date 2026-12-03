@@ -9,6 +9,7 @@
   const scoreValue = document.querySelector("#score-value");
   const timerValue = document.querySelector("#timer-value");
   const tideValue = document.querySelector("#tide-value");
+  const ionPositionValue = document.querySelector("#ion-position");
   const toast = document.querySelector("#game-toast");
   const dialog = document.querySelector("#info-dialog");
   const dialogEyebrow = document.querySelector("#dialog-eyebrow");
@@ -28,6 +29,7 @@
     "Quadrupole Master"
   ];
   const colors = ["#ff5f78", "#63b5ff", "#63e398", "#bd83ff"];
+  const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff"];
   const movementKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
   const nodes = [
     { x: 0.33, y: 0.29, name: "Red" },
@@ -45,10 +47,7 @@
     score: 0,
     elapsed: 0,
     ionProgress: 0.01,
-    ionOffsetX: 0,
-    ionOffsetY: 0,
-    ionVelocityX: 0,
-    ionVelocityY: 0,
+    ionVelocity: 0,
     ionTarget: null,
     chameleonX: 0.1,
     chameleonY: 0.55,
@@ -130,12 +129,24 @@
     return { x, y };
   }
 
+  function nearestPathProgress(x, y, width, height) {
+    let nearestProgress = 0;
+    let nearestDistance = Infinity;
+    const samples = 240;
+    for (let sample = 0; sample <= samples; sample += 1) {
+      const progress = sample / samples;
+      const point = pointOnPath(progress, width, height);
+      const distance = (point.x - x) ** 2 + (point.y - y) ** 2;
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestProgress = progress;
+      }
+    }
+    return nearestProgress;
+  }
+
   function ionPoint(width, height) {
-    const routePoint = pointOnPath(state.ionProgress, width, height);
-    return {
-      x: routePoint.x + state.ionOffsetX * width,
-      y: routePoint.y + state.ionOffsetY * height
-    };
+    return pointOnPath(state.ionProgress, width, height);
   }
 
   function drawBackground(width, height, time) {
@@ -246,29 +257,63 @@
     });
   }
 
-  function drawEnergyTube(width, height) {
+  function drawEnergyTube(width, height, time) {
     context.save();
     context.lineCap = "round";
     context.lineJoin = "round";
-    pathSegments.forEach((segment) => {
+    const activeSegment = Math.min(pathSegments.length - 1, Math.floor(state.ionProgress * pathSegments.length));
+    pathSegments.forEach((segment, index) => {
       const points = [segment.start, segment.control1, segment.control2, segment.end];
-      context.beginPath();
-      context.moveTo(points[0][0] * width, points[0][1] * height);
-      context.bezierCurveTo(points[1][0] * width, points[1][1] * height, points[2][0] * width, points[2][1] * height, points[3][0] * width, points[3][1] * height);
+      const traceSegment = () => {
+        context.beginPath();
+        context.moveTo(points[0][0] * width, points[0][1] * height);
+        context.bezierCurveTo(points[1][0] * width, points[1][1] * height, points[2][0] * width, points[2][1] * height, points[3][0] * width, points[3][1] * height);
+      };
+      traceSegment();
       context.strokeStyle = "rgba(2, 16, 15, 0.68)";
-      context.lineWidth = Math.max(26, width * 0.037);
+      context.lineWidth = Math.max(28, width * 0.04);
       context.stroke();
+      traceSegment();
       context.strokeStyle = "rgba(82, 194, 161, 0.14)";
-      context.lineWidth = Math.max(19, width * 0.027);
+      context.lineWidth = Math.max(20, width * 0.03);
       context.stroke();
-      context.strokeStyle = "rgba(111, 242, 216, 0.57)";
-      context.lineWidth = Math.max(2, width * 0.003);
-      context.shadowBlur = 13;
-      context.shadowColor = "#54e2ca";
+      traceSegment();
+      context.globalAlpha = index === activeSegment ? 0.96 : 0.56;
+      context.strokeStyle = tubeColors[index];
+      context.lineWidth = index === activeSegment ? Math.max(4, width * 0.006) : Math.max(3, width * 0.004);
+      context.shadowBlur = index === activeSegment ? 19 : 11;
+      context.shadowColor = tubeColors[index];
       context.stroke();
       context.shadowBlur = 0;
+      traceSegment();
+      context.globalAlpha = index === activeSegment ? 0.78 : 0.38;
+      context.strokeStyle = "#e2fff4";
+      context.lineWidth = 1.4;
+      context.setLineDash([3, 10]);
+      context.lineDashOffset = state.reducedMotion ? 0 : -time * 0.025;
+      context.stroke();
+      context.setLineDash([]);
+      context.globalAlpha = 1;
     });
     context.restore();
+  }
+
+  function drawTubeParticles(width, height, time) {
+    const particleCount = state.reducedMotion ? 4 : 9;
+    for (let index = 0; index < particleCount; index += 1) {
+      const progress = state.reducedMotion
+        ? (index + 0.5) / particleCount
+        : (time * 0.000022 + index / particleCount) % 1;
+      const point = pointOnPath(progress, width, height);
+      const segmentIndex = Math.min(pathSegments.length - 1, Math.floor(progress * pathSegments.length));
+      context.beginPath();
+      context.arc(point.x, point.y, index % 3 === 0 ? 2 : 1.5, 0, Math.PI * 2);
+      context.fillStyle = tubeColors[segmentIndex];
+      context.shadowBlur = 12;
+      context.shadowColor = tubeColors[segmentIndex];
+      context.fill();
+    }
+    context.shadowBlur = 0;
   }
 
   function drawNode(node, index, width, height, time) {
@@ -342,12 +387,13 @@
   function drawDestination(width, height, time) {
     const x = width * 0.91;
     const y = height * 0.43;
-    const pulse = state.reducedMotion ? 0 : Math.sin(time * 0.003) * 3;
+    const approach = Math.max(0, Math.min(1, (state.ionProgress - 0.78) / 0.22));
+    const pulse = state.reducedMotion ? 0 : Math.sin(time * 0.003) * (3 + approach * 4);
     context.save();
     context.beginPath();
     context.arc(x, y, 21 + pulse, 0, Math.PI * 2);
-    context.fillStyle = "rgba(255, 222, 133, 0.1)";
-    context.shadowBlur = 22;
+    context.fillStyle = `rgba(255, 222, 133, ${0.1 + approach * 0.16})`;
+    context.shadowBlur = 22 + approach * 28;
     context.shadowColor = "#ffdd85";
     context.fill();
     context.shadowBlur = 0;
@@ -561,9 +607,10 @@
   }
 
   function drawIonTarget(width, height, time) {
-    if (!state.ionTarget) return;
-    const x = state.ionTarget.x * width;
-    const y = state.ionTarget.y * height;
+    if (state.ionTarget === null) return;
+    const point = pointOnPath(state.ionTarget, width, height);
+    const x = point.x;
+    const y = point.y;
     const pulse = state.reducedMotion ? 0 : Math.sin(time * 0.006) * 2;
     context.save();
     context.strokeStyle = "rgba(199, 150, 255, 0.9)";
@@ -592,8 +639,9 @@
     if (!width || !height) return;
     context.clearRect(0, 0, width, height);
     drawBackground(width, height, timestamp);
-    drawEnergyTube(width, height);
+    drawEnergyTube(width, height, timestamp);
     drawNodeConnections(width, height, timestamp);
+    drawTubeParticles(width, height, timestamp);
     drawTide(width, height);
     drawStart(width, height);
     drawDestination(width, height, timestamp);
@@ -612,6 +660,7 @@
   function updateHud() {
     scoreValue.textContent = state.score.toString().padStart(4, "0");
     timerValue.textContent = formatTime(state.elapsed);
+    ionPositionValue.textContent = `PATH ${Math.round(state.ionProgress * 100).toString().padStart(2, "0")}%`;
     tideValue.innerHTML = `${state.tide} <span class="tide-arrow">${state.tide === "EBB" ? "↓" : "↑"}</span>`;
     const status = {
       ready: "Awaiting explorer",
@@ -650,7 +699,7 @@
     state.mode = mode;
     if (mode === "playing") {
       startScreen.classList.add("is-hidden");
-      canvas.setAttribute("aria-label", "Jungle puzzle scene. Use W A S D or arrow keys to steer the ion, click to guide it, and use keys 1 to 4 to tune the quadrupole nodes.");
+      canvas.setAttribute("aria-label", "Jungle puzzle scene. Use W or D and the up or right arrows to advance along the energy tube. Use A or S and the left or down arrows to reverse. Click a tube point to guide the ion.");
     } else if (mode === "ready") {
       startScreen.classList.remove("is-hidden");
       canvas.setAttribute("aria-label", "Jungle puzzle scene. Press Play Game to begin.");
@@ -716,7 +765,7 @@
       dialogContent.innerHTML = `
         <p>Help the wandering ion find the glowing destination. Watch the current: it reverses between ebb and flood.</p>
         <ul>
-          <li>Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to steer. Click the scene to guide the ion toward a point.</li>
+          <li>Use <kbd>W</kbd>/<kbd>D</kbd> or <kbd>↑</kbd>/<kbd>→</kbd> to advance and <kbd>A</kbd>/<kbd>S</kbd> or <kbd>←</kbd>/<kbd>↓</kbd> to reverse along the tube. Click a tube point to guide the ion there.</li>
           <li>Press <kbd>1</kbd>–<kbd>4</kbd> or click a node to shift its pigment field.</li>
           <li>Press <kbd>SPACE</kbd> to pause or resume your expedition.</li>
           <li>Reach the destination to earn points. Avoid the watchful predator eyes.</li>
@@ -730,10 +779,7 @@
     state.score = 0;
     state.elapsed = 0;
     state.ionProgress = 0.01;
-    state.ionOffsetX = 0;
-    state.ionOffsetY = 0;
-    state.ionVelocityX = 0;
-    state.ionVelocityY = 0;
+    state.ionVelocity = 0;
     state.ionTarget = null;
     state.chameleonInitialized = false;
     state.facing = 1;
@@ -757,29 +803,29 @@
     });
   }
 
-  function getSteeringInput(point, width, height) {
-    let x = (state.keys.has("d") || state.keys.has("arrowright") ? 1 : 0)
-      - (state.keys.has("a") || state.keys.has("arrowleft") ? 1 : 0);
-    let y = (state.keys.has("s") || state.keys.has("arrowdown") ? 1 : 0)
-      - (state.keys.has("w") || state.keys.has("arrowup") ? 1 : 0);
-
-    if (!x && !y && state.ionTarget) {
-      const dx = state.ionTarget.x - point.x / width;
-      const dy = state.ionTarget.y - point.y / height;
-      const distance = Math.hypot(dx, dy);
-      if (distance < 0.018) {
-        state.ionTarget = null;
-        state.ionVelocityX *= 0.35;
-        state.ionVelocityY *= 0.35;
-      } else {
-        const strength = Math.min(1, distance / 0.1);
-        x = dx / distance * strength;
-        y = dy / distance * strength;
-      }
+  function getSteeringInput() {
+    const forward = state.keys.has("d") || state.keys.has("w")
+      || state.keys.has("arrowright") || state.keys.has("arrowup");
+    const reverse = state.keys.has("a") || state.keys.has("s")
+      || state.keys.has("arrowleft") || state.keys.has("arrowdown");
+    const keyDirection = Number(forward) - Number(reverse);
+    if (keyDirection) {
+      state.ionTarget = null;
+      return keyDirection;
     }
 
-    const magnitude = Math.hypot(x, y);
-    return magnitude > 1 ? { x: x / magnitude, y: y / magnitude } : { x, y };
+    if (state.ionTarget !== null) {
+      const difference = state.ionTarget - state.ionProgress;
+      if (Math.abs(difference) < 0.004) {
+        state.ionProgress = state.ionTarget;
+        state.ionTarget = null;
+        state.ionVelocity = 0;
+        return 0;
+      }
+      return Math.sign(difference) * Math.min(1, Math.abs(difference) / 0.08);
+    }
+
+    return 0;
   }
 
   function updateGame(timestamp, delta) {
@@ -793,62 +839,37 @@
 
     const currentDirection = state.tide === "EBB" ? 1 : 0.72;
     const fieldBoost = state.selectedNode >= 0 ? 1.35 : 1;
-    state.ionProgress += delta * 0.000018 * currentDirection * fieldBoost;
-    if (state.ionProgress >= 1) {
+    const steering = getSteeringInput();
+    const previousProgress = state.ionProgress;
+    const seconds = delta / 1000;
+    const flowSpeed = state.ionTarget === null ? 0.018 * currentDirection * fieldBoost : 0;
+    state.ionVelocity += steering * 0.18 * seconds;
+    if (!steering) state.ionVelocity *= Math.exp(-1.7 * seconds);
+    state.ionVelocity = Math.max(-0.06, Math.min(0.06, state.ionVelocity));
+    state.ionProgress = Math.max(0, Math.min(1, state.ionProgress + (flowSpeed + state.ionVelocity) * seconds));
+
+    const delivered = state.ionProgress >= 1;
+    if (delivered) {
       state.ionProgress = 0.035;
-      state.ionOffsetX = 0;
-      state.ionOffsetY = 0;
-      state.ionVelocityX = 0;
-      state.ionVelocityY = 0;
+      state.ionVelocity = 0;
       state.ionTarget = null;
       state.score += 100;
       showToast("Ion delivered · +100");
     }
 
     const { width, height } = sceneSize();
-    const oldOffsetX = state.ionOffsetX;
-    const oldOffsetY = state.ionOffsetY;
-    const seconds = delta / 1000;
-    const steering = getSteeringInput(ionPoint(width, height), width, height);
-    state.ionVelocityX += steering.x * 0.9 * seconds;
-    state.ionVelocityY += steering.y * 0.9 * seconds;
-    const drag = Math.exp(-1.7 * seconds);
-    state.ionVelocityX *= drag;
-    state.ionVelocityY *= drag;
-    const speed = Math.hypot(state.ionVelocityX, state.ionVelocityY);
-    const maxSpeed = 0.34;
-    if (speed > maxSpeed) {
-      state.ionVelocityX = state.ionVelocityX / speed * maxSpeed;
-      state.ionVelocityY = state.ionVelocityY / speed * maxSpeed;
-    }
-    state.ionOffsetX += state.ionVelocityX * seconds;
-    state.ionOffsetY += state.ionVelocityY * seconds;
-
-    const routePoint = pointOnPath(state.ionProgress, width, height);
-    const minOffsetX = (12 - routePoint.x) / width;
-    const maxOffsetX = (width - 12 - routePoint.x) / width;
-    const minOffsetY = (12 - routePoint.y) / height;
-    const maxOffsetY = (height - 12 - routePoint.y) / height;
-    const boundedOffsetX = Math.max(minOffsetX, Math.min(maxOffsetX, state.ionOffsetX));
-    const boundedOffsetY = Math.max(minOffsetY, Math.min(maxOffsetY, state.ionOffsetY));
-    if (boundedOffsetX !== state.ionOffsetX) state.ionVelocityX = 0;
-    if (boundedOffsetY !== state.ionOffsetY) state.ionVelocityY = 0;
-    state.ionOffsetX = boundedOffsetX;
-    state.ionOffsetY = boundedOffsetY;
-
-    if (steering.x || steering.y) state.movementFeedbackUntil = timestamp + 650;
+    const movementDirection = delivered ? 1 : Math.sign(state.ionProgress - previousProgress);
+    if (steering) state.movementFeedbackUntil = timestamp + 650;
     const point = ionPoint(width, height);
-    if (timestamp >= state.predatorImmunityUntil && checkPredatorCollision(point, width, height)) {
-      state.ionOffsetX = oldOffsetX;
-      state.ionOffsetY = oldOffsetY;
-      state.ionVelocityX *= -0.55;
-      state.ionVelocityY *= -0.55;
+    if (!delivered && timestamp >= state.predatorImmunityUntil && checkPredatorCollision(point, width, height)) {
+      state.ionProgress = Math.max(0, previousProgress - 0.006);
+      state.ionVelocity = -0.012;
       state.predatorImmunityUntil = timestamp + 3500;
       showToast("Predator spotted · ion diverted");
     }
 
     const safePoint = ionPoint(width, height);
-    if (Math.abs(state.ionVelocityX) > 0.025) state.facing = Math.sign(state.ionVelocityX);
+    if (movementDirection) state.facing = movementDirection;
     const chameleonTargetX = safePoint.x / width - state.facing * 0.035;
     const chameleonTargetY = safePoint.y / height + 0.035;
     const followEase = 1 - Math.exp(-7 * seconds);
@@ -876,13 +897,13 @@
     if (state.mode === "ready") startGame();
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
-    state.ionTarget = {
-      x: Math.max(0.03, Math.min(0.97, (event.clientX - bounds.left) / bounds.width)),
-      y: Math.max(0.03, Math.min(0.97, (event.clientY - bounds.top) / bounds.height))
-    };
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    state.ionTarget = nearestPathProgress(x, y, bounds.width, bounds.height);
+    state.ionVelocity = 0;
     state.keys.clear();
     state.movementFeedbackUntil = performance.now() + 1200;
-    if (announce) showToast("Ion guided · follow the glowing marker");
+    if (announce) showToast("Path selected · ion following the tube");
     drawScene(performance.now());
   }
 

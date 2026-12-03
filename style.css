@@ -113,6 +113,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--mint); outline-
 .scene-pulse { width: 6px; height: 6px; }
 .scene-tools { display: flex; align-items: center; gap: 12px; }
 .scene-coordinate { color: #637a6b; font-size: 8px; letter-spacing: .06em; }
+#ion-position { color: #9af4c5; }
 .tool-divider { width: 1px; height: 17px; background: rgba(150, 186, 157, .16); }
 .mini-button { width: 25px; height: 25px; border: 1px solid rgba(158, 194, 163, .15); border-radius: 7px; background: rgba(27, 62, 42, .36); font-size: 17px; }
 .canvas-wrap { position: relative; overflow: hidden; aspect-ratio: 5 / 3; background: #09241a; }
@@ -234,7 +235,7 @@ kbd { display: inline-grid; min-width: 17px; height: 17px; place-items: center; 
   .level-name { width: 100%; font-size: 8px; white-space: normal; }
   .level-state { font-size: 6px; }
   .journal-note { display: none; }
-  .scene-coordinate { display: none; }
+  .scene-coordinate:not(#ion-position) { display: none; }
   .canvas-wrap { aspect-ratio: 1.45 / 1; }
   .game-panel-bottom { padding: 0 9px; }
   .bottom-tip { display: none; }
