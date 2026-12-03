@@ -42,7 +42,7 @@
         <div class="hud-card status-card">
           <span class="hud-icon status-icon" aria-hidden="true">✦</span>
           <span class="hud-label">MISSION STATUS</span>
-          <strong id="status-value" class="status-value">Awaiting explorer</strong>
+          <strong id="status-value" class="status-value" aria-live="polite">Awaiting explorer</strong>
         </div>
         <div class="hud-card">
           <span class="hud-icon score-icon" aria-hidden="true">◇</span>
@@ -104,6 +104,7 @@
               <p class="start-description">Guide a drifting ion through a world that changes with every tide.</p>
               <div class="start-actions">
                 <button class="primary-button" id="play-button" type="button"><span>Play game</span><span class="button-arrow" aria-hidden="true">→</span></button>
+                <button class="primary-button" id="retry-button" type="button" hidden><span>Retry expedition</span><span class="button-arrow" aria-hidden="true">↻</span></button>
                 <button class="text-button" id="how-button" type="button">How to play <span aria-hidden="true">↗</span></button>
               </div>
               <span class="start-hint"><kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE</span>

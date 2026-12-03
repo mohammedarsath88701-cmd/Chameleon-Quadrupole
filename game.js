@@ -5,6 +5,12 @@
   const context = canvas.getContext("2d");
   const startScreen = document.querySelector("#start-screen");
   const playButton = document.querySelector("#play-button");
+  const retryButton = document.querySelector("#retry-button");
+  const howButton = document.querySelector("#how-button");
+  const startEyebrow = startScreen.querySelector(".start-card .eyebrow");
+  const startTitle = startScreen.querySelector(".start-card h2");
+  const startDescription = startScreen.querySelector(".start-description");
+  const startHint = startScreen.querySelector(".start-hint");
   const statusValue = document.querySelector("#status-value");
   const scoreValue = document.querySelector("#score-value");
   const timerValue = document.querySelector("#timer-value");
@@ -45,9 +51,9 @@
     { x: 0.28, y: 0.66, name: "Purple" }
   ];
   const predators = [
-    { progress: 0.2, name: "Verdant eye", color: "#77e59a", cycle: 12, activeFor: 5, phase: 0, scale: 0.82 },
-    { progress: 0.52, name: "Amber eye", color: "#ffd66e", cycle: 15, activeFor: 6, phase: 8, scale: 1 },
-    { progress: 0.82, name: "Crimson eye", color: "#ff647d", cycle: 18, activeFor: 7, phase: 12, scale: 0.9 }
+    { progress: 0.2, name: "Verdant eye", color: "#77e59a", cycle: 12, activeFor: 5, phase: 0, scale: 0.82, dangerRadius: 42, collisionRadius: 15 },
+    { progress: 0.52, name: "Amber eye", color: "#ffd66e", cycle: 15, activeFor: 6, phase: 8, scale: 1, dangerRadius: 46, collisionRadius: 16 },
+    { progress: 0.82, name: "Crimson eye", color: "#ff647d", cycle: 18, activeFor: 7, phase: 12, scale: 0.9, dangerRadius: 43, collisionRadius: 15 }
   ];
   const particles = [];
   const state = {
@@ -67,6 +73,8 @@
     hoveredNode: -1,
     dangerStatus: "SAFE",
     dangerObstacleIndex: -1,
+    collisionEffect: null,
+    retryReadyAt: 0,
     tide: "EBB",
     tideTimeRemaining: tideDuration,
     tideWarningSecond: 0,
@@ -75,7 +83,6 @@
     lastFrame: 0,
     lastTick: 0,
     lastDestination: 0,
-    predatorImmunityUntil: 0,
     toastTimeout: 0,
     lastTimestamp: 0
   };
@@ -141,20 +148,37 @@
     return { x, y };
   }
 
-  function nearestPathProgress(x, y, width, height) {
+  const pathSamples = Array.from({ length: 241 }, (_, index) => {
+    const progress = index / 240;
+    const point = pointOnPath(progress, 1, 1);
+    return { progress, x: point.x, y: point.y };
+  });
+
+  function nearestPathPoint(x, y, width, height) {
     let nearestProgress = 0;
     let nearestDistance = Infinity;
-    const samples = 240;
-    for (let sample = 0; sample <= samples; sample += 1) {
-      const progress = sample / samples;
-      const point = pointOnPath(progress, width, height);
-      const distance = (point.x - x) ** 2 + (point.y - y) ** 2;
+    let nearestX = 0;
+    let nearestY = 0;
+    for (const sample of pathSamples) {
+      const sampleX = sample.x * width;
+      const sampleY = sample.y * height;
+      const distance = (sampleX - x) ** 2 + (sampleY - y) ** 2;
       if (distance < nearestDistance) {
         nearestDistance = distance;
-        nearestProgress = progress;
+        nearestProgress = sample.progress;
+        nearestX = sampleX;
+        nearestY = sampleY;
       }
     }
-    return nearestProgress;
+    return {
+      progress: nearestProgress,
+      distance: Math.sqrt(nearestDistance),
+      point: { x: nearestX, y: nearestY }
+    };
+  }
+
+  function nearestPathProgress(x, y, width, height) {
+    return nearestPathPoint(x, y, width, height).progress;
   }
 
   function ionPoint(width, height) {
@@ -746,6 +770,40 @@
     drawChameleon(chameleonX, chameleonY, state.facing, time, Math.max(0.72, Math.min(1, width / 850)));
   }
 
+  function drawCollisionEffect(width, height, time) {
+    const effect = state.collisionEffect;
+    if (!effect) return;
+    const duration = state.reducedMotion ? 500 : 1050;
+    const progress = (time - effect.startedAt) / duration;
+    if (progress >= 1) {
+      state.collisionEffect = null;
+      return;
+    }
+
+    const x = effect.x * width;
+    const y = effect.y * height;
+    const fade = 1 - Math.max(0, progress);
+    const radius = 14 + Math.max(0, progress) * 58;
+    context.save();
+    context.globalAlpha = fade;
+    const glow = context.createRadialGradient(x, y, 1, x, y, radius);
+    glow.addColorStop(0, "rgba(255, 91, 117, 0.62)");
+    glow.addColorStop(0.45, "rgba(255, 91, 117, 0.18)");
+    glow.addColorStop(1, "rgba(255, 91, 117, 0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#ff7188";
+    context.lineWidth = 2;
+    context.shadowBlur = 18;
+    context.shadowColor = "#ff526f";
+    context.beginPath();
+    context.arc(x, y, radius * 0.72, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
   function drawIonTarget(width, height, time) {
     if (state.ionTarget === null) return;
     const point = pointOnPath(state.ionTarget, width, height);
@@ -791,6 +849,7 @@
     predators.forEach((eye, index) => drawPredator(eye, width, height, timestamp, index));
     drawIonTarget(width, height, timestamp);
     drawIon(width, height, timestamp);
+    drawCollisionEffect(width, height, timestamp);
   }
 
   function formatTime(seconds) {
@@ -809,15 +868,22 @@
     tideCard.classList.toggle("is-warning", state.tideTimeRemaining <= 3000);
     dangerValue.textContent = state.dangerStatus;
     predatorCard.classList.toggle("is-warning", state.dangerStatus === "WARNING");
-    predatorCard.classList.toggle("is-danger", state.dangerStatus === "DANGER");
+    predatorCard.classList.toggle("is-danger", state.dangerStatus === "COLLISION");
+    predatorCard.classList.toggle("is-try-again", state.dangerStatus === "TRY AGAIN");
     const status = {
       ready: "Awaiting explorer",
-      playing: "Ion in transit",
-      paused: "Expedition paused"
+      playing: state.dangerStatus,
+      paused: "Expedition paused",
+      failed: state.dangerStatus
     };
-    statusValue.textContent = state.mode === "playing" && performance.now() < state.movementFeedbackUntil
+    statusValue.textContent = state.mode === "playing" && state.dangerStatus !== "WARNING"
+      && performance.now() < state.movementFeedbackUntil
       ? "Ion responding"
       : status[state.mode];
+  }
+
+  function emitGameSignal(type, detail = {}) {
+    window.dispatchEvent(new CustomEvent(`chameleon:${type}`, { detail }));
   }
 
   function syncNodeControls() {
@@ -856,7 +922,7 @@
   }
 
   function startGame() {
-    if (state.mode === "playing") return;
+    if (state.mode === "playing" || state.mode === "failed") return;
     state.lastTimestamp = performance.now();
     state.tideTimeRemaining = tideDuration;
     state.tideWarningSecond = 0;
@@ -867,6 +933,7 @@
   }
 
   function togglePause() {
+    if (state.mode === "failed") return;
     if (state.mode === "ready") {
       startGame();
     } else {
@@ -878,11 +945,13 @@
 
   function activateNode(index) {
     if (index < 0 || index >= nodes.length) return;
+    if (state.mode === "failed") return;
     if (state.mode === "ready") startGame();
     if (state.mode === "paused") return;
     state.selectedNode = state.selectedNode === index ? -1 : index;
     syncNodeControls();
     showToast(state.selectedNode < 0 ? "Pigment field released" : `${nodes[index].name} field · ${state.tide.toLowerCase()} current`);
+    emitGameSignal("field-change", { node: state.selectedNode < 0 ? null : nodes[state.selectedNode].name });
     drawScene(performance.now());
   }
 
@@ -943,8 +1012,10 @@
     state.tideBlend = 0;
     state.dangerStatus = "SAFE";
     state.dangerObstacleIndex = -1;
-    state.predatorImmunityUntil = 0;
+    state.collisionEffect = null;
+    state.retryReadyAt = 0;
     state.lastTimestamp = performance.now();
+    resetStartScreen();
     syncNodeControls();
     setMode("ready");
     updateHud();
@@ -952,40 +1023,124 @@
     drawScene(performance.now());
   }
 
-  function checkPredatorCollision(point, width, height) {
-    return predators.some((eye) => {
-      if (!isPredatorActive(eye)) return false;
+  function detectCollision(point, width, height) {
+    const ionRadius = 5;
+    if (point.x < ionRadius || point.y < ionRadius || point.x > width - ionRadius || point.y > height - ionRadius) {
+      return { type: "boundary" };
+    }
+
+    const nearestPath = nearestPathPoint(point.x, point.y, width, height);
+    const tubeRadius = Math.max(14, width * 0.02);
+    if (nearestPath.distance > tubeRadius) {
+      return { type: "tube" };
+    }
+
+    for (const eye of predators) {
+      if (!isPredatorActive(eye)) continue;
       const predatorPoint = pointOnPath(eye.progress, width, height);
-      return Math.hypot(point.x - predatorPoint.x, point.y - predatorPoint.y) < 15 * eye.scale;
-    });
+      if (Math.hypot(point.x - predatorPoint.x, point.y - predatorPoint.y) <= eye.collisionRadius + ionRadius) {
+        return { type: "predator", eye };
+      }
+    }
+    return null;
   }
 
-  function updatePredatorAwareness() {
+  function updatePredatorAwareness(point, width, height) {
     let nearestIndex = -1;
     let nearestDistance = Infinity;
+    let activeDanger = false;
     predators.forEach((eye, index) => {
       const distance = Math.abs(state.ionProgress - eye.progress);
       if (distance < nearestDistance) {
         nearestDistance = distance;
         nearestIndex = index;
       }
+      if (isPredatorActive(eye)) {
+        const eyePoint = pointOnPath(eye.progress, width, height);
+        if (Math.hypot(point.x - eyePoint.x, point.y - eyePoint.y) <= eye.dangerRadius) activeDanger = true;
+      }
     });
     state.dangerObstacleIndex = nearestIndex;
 
     const nearest = predators[nearestIndex];
-    const active = nearest && isPredatorActive(nearest);
-    const nextStatus = active && nearestDistance < 0.035
-      ? "DANGER"
-      : nearestDistance < 0.11
-        ? "WARNING"
-        : "SAFE";
+    const nextStatus = activeDanger || nearestDistance < 0.11 ? "WARNING" : "SAFE";
     if (nextStatus === state.dangerStatus) return;
     state.dangerStatus = nextStatus;
-    if (nextStatus === "DANGER") {
-      showToast("Predator danger zone · reverse or change field");
-    } else if (nextStatus === "WARNING") {
+    if (nextStatus === "WARNING") {
       showToast(`Predator nearby · ${nearest.name} eye ahead`);
+      emitGameSignal("warning", { obstacle: nearest.name });
+    } else {
+      emitGameSignal("safe");
     }
+  }
+
+  function resetStartScreen() {
+    startScreen.classList.remove("is-failure");
+    startEyebrow.textContent = "A LIVING PUZZLE AWAITS";
+    startTitle.innerHTML = "Into the <span>canopy</span>";
+    startDescription.textContent = "Guide a drifting ion through a world that changes with every tide.";
+    startHint.innerHTML = "<kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE";
+    playButton.hidden = false;
+    retryButton.hidden = true;
+    howButton.hidden = false;
+  }
+
+  function triggerCollision(collision, point, width, height, timestamp) {
+    if (state.mode === "failed") return;
+    const messages = {
+      predator: "An active predator eye struck the ion.",
+      tube: "The ion drifted outside the energy tube.",
+      boundary: "The ion reached the edge of the game area."
+    };
+    const headlines = {
+      predator: "Predator strike",
+      tube: "Path lost",
+      boundary: "Boundary hit"
+    };
+    state.mode = "failed";
+    state.dangerStatus = "COLLISION";
+    state.ionVelocity = 0;
+    state.ionTarget = null;
+    state.keys.clear();
+    state.collisionEffect = {
+      x: point.x / width,
+      y: point.y / height,
+      startedAt: timestamp
+    };
+    state.retryReadyAt = timestamp + 850;
+    startScreen.classList.add("is-failure");
+    startScreen.classList.remove("is-hidden");
+    startEyebrow.textContent = "COLLISION DETECTED";
+    startTitle.textContent = headlines[collision.type];
+    startDescription.textContent = messages[collision.type];
+    startHint.textContent = "RECOVERY INITIALIZING…";
+    playButton.hidden = true;
+    retryButton.hidden = true;
+    howButton.hidden = true;
+    canvas.setAttribute("aria-label", `Collision detected. ${messages[collision.type]} Retry is available shortly.`);
+    updateHud();
+    showToast(`COLLISION · ${messages[collision.type]}`);
+    emitGameSignal("collision", { type: collision.type });
+  }
+
+  function updateFailureState(timestamp) {
+    if (state.mode !== "failed" || state.dangerStatus !== "COLLISION" || timestamp < state.retryReadyAt) return;
+    state.dangerStatus = "TRY AGAIN";
+    startEyebrow.textContent = "EXPEDITION INTERRUPTED";
+    startTitle.textContent = "Try again";
+    startDescription.textContent = "Reset the ion and use the nodes to find a safer passage.";
+    startHint.textContent = "PRESS R TO RETRY";
+    retryButton.hidden = false;
+    retryButton.focus();
+    updateHud();
+    emitGameSignal("retry-ready");
+  }
+
+  function retryGame() {
+    if (state.mode !== "failed" || state.dangerStatus !== "TRY AGAIN") return;
+    resetGame();
+    startGame();
+    emitGameSignal("retry");
   }
 
   function getSteeringInput() {
@@ -1026,6 +1181,7 @@
       state.tideTimeRemaining += tideDuration;
       state.tideWarningSecond = 0;
       showToast(`${state.tide} current · direction reversed`);
+      emitGameSignal("tide-change", { tide: state.tide });
     }
 
     const targetBlend = state.tide === "EBB" ? 0 : 1;
@@ -1035,6 +1191,8 @@
 
   function updateGame(timestamp, delta) {
     if (state.mode !== "playing") return;
+    const { width, height } = sceneSize();
+    if (!width || !height) return;
     state.elapsed += delta / 1000;
     updateTide(delta);
 
@@ -1058,18 +1216,19 @@
       state.ionTarget = null;
       state.score += 100;
       showToast("Ion delivered · +100");
+      emitGameSignal("ion-delivered", { score: state.score });
     }
 
-    const { width, height } = sceneSize();
     const movementDirection = delivered ? 1 : Math.sign(state.ionProgress - previousProgress);
     if (steering) state.movementFeedbackUntil = timestamp + 650;
     const point = ionPoint(width, height);
-    updatePredatorAwareness();
-    if (!delivered && timestamp >= state.predatorImmunityUntil && checkPredatorCollision(point, width, height)) {
-      state.ionProgress = Math.max(0, previousProgress - 0.006);
-      state.ionVelocity = -0.012;
-      state.predatorImmunityUntil = timestamp + 3500;
-      showToast("Predator spotted · ion diverted");
+    updatePredatorAwareness(point, width, height);
+    if (!delivered) {
+      const collision = detectCollision(point, width, height);
+      if (collision) {
+        triggerCollision(collision, point, width, height, timestamp);
+        return;
+      }
     }
 
     const safePoint = ionPoint(width, height);
@@ -1092,12 +1251,13 @@
     const delta = Math.min(timestamp - state.lastFrame, 50);
     state.lastFrame = timestamp;
     updateGame(timestamp, delta);
+    updateFailureState(timestamp);
     drawScene(timestamp);
     window.requestAnimationFrame(animate);
   }
 
   function setIonTargetFromPointer(event, announce) {
-    if (state.mode === "paused") return;
+    if (state.mode === "paused" || state.mode === "failed") return;
     if (state.mode === "ready") startGame();
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
@@ -1119,6 +1279,7 @@
   }
 
   playButton.addEventListener("click", startGame);
+  retryButton.addEventListener("click", retryGame);
   document.querySelector("#how-button").addEventListener("click", () => openDialog("guide"));
   document.querySelector("#settings-button").addEventListener("click", () => openDialog("settings"));
   document.querySelector("#dialog-close").addEventListener("click", () => dialog.close());
@@ -1162,6 +1323,10 @@
       return;
     }
     const key = event.key.toLowerCase();
+    if (state.mode === "failed") {
+      if (key === "r") retryGame();
+      return;
+    }
     if (movementKeys.has(key)) {
       event.preventDefault();
       if (state.mode === "paused") return;
@@ -1175,7 +1340,7 @@
     } else if (event.code === "Space") {
       event.preventDefault();
       togglePause();
-    } else if (event.key.toLowerCase() === "r") {
+    } else if (key === "r") {
       resetGame();
     }
   });
