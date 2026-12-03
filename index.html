@@ -113,22 +113,22 @@
           <div class="scene-overlay" id="start-screen">
             <div class="start-card">
               <span class="start-emblem" aria-hidden="true"><span>✦</span></span>
-              <p class="eyebrow">A LIVING PUZZLE AWAITS</p>
-              <h2>Into the <span>canopy</span></h2>
-              <p class="start-description">Guide a drifting ion through a world that changes with every tide.</p>
+              <p class="eyebrow">LEVEL 01 · EASY</p>
+              <h2>Jungle Awakening</h2>
+              <p class="start-description">Your first expedition: guide the ion through the glowing tube and learn to shift the four colour fields.</p>
               <div class="start-actions">
-                <button class="primary-button" id="play-button" type="button"><span>Play game</span><span class="button-arrow" aria-hidden="true">→</span></button>
+                <button class="primary-button" id="play-button" type="button"><span>Begin Level 1</span><span class="button-arrow" aria-hidden="true">→</span></button>
                 <button class="primary-button" id="retry-button" type="button" hidden><span>Retry expedition</span><span class="button-arrow" aria-hidden="true">↻</span></button>
                 <button class="text-button" id="how-button" type="button">How to play <span aria-hidden="true">↗</span></button>
               </div>
-              <span class="start-hint"><kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE</span>
+              <span class="start-hint"><kbd>W</kbd>/<kbd>D</kbd> ADVANCE · <kbd>A</kbd>/<kbd>S</kbd> REVERSE · <kbd>1</kbd>–<kbd>4</kbd> SHIFT COLOUR</span>
             </div>
           </div>
           <div class="toast" id="game-toast" role="status" aria-live="polite"></div>
         </div>
         <div class="game-panel-bottom">
           <div class="tide-legend"><span class="legend-line ebb-line"></span><span>EBB</span><span class="legend-dot"></span><span class="legend-line flood-line"></span><span>FLOOD</span></div>
-          <span class="bottom-tip"><span aria-hidden="true">✧</span> Follow the tube · click a path point to guide</span>
+          <span class="bottom-tip" id="level-hint"><span aria-hidden="true">✧</span> Click the tube or steer · switch colour fields with 1–4</span>
           <button class="text-button settings-link" id="settings-button" type="button"><span aria-hidden="true">⚙</span> Settings</button>
         </div>
       </section>
@@ -159,7 +159,7 @@
           <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>Purple Node</strong><small>PURPLE ENERGY</small></span><kbd>4</kbd>
         </button>
       </div>
-      <div class="input-hint"><span class="keyboard-icon" aria-hidden="true">⌨</span><span><kbd>W</kbd>/<kbd>D</kbd> advance <i>·</i> <kbd>A</kbd>/<kbd>S</kbd> reverse</span></div>
+      <div class="input-hint"><span class="keyboard-icon" aria-hidden="true">⌨</span><span><kbd>W</kbd>/<kbd>D</kbd> advance <i>·</i> <kbd>A</kbd>/<kbd>S</kbd> reverse <i>·</i> <kbd>1</kbd>–<kbd>4</kbd> fields</span></div>
     </section>
 
     <footer class="footer"><span>CHAMELEON QUADRAPOLE <i>©</i> 2026</span><span>AN EXPEDITION IN COLOUR & CURRENTS</span><span class="footer-version">FIELD KIT <b>v0.1</b></span></footer>
