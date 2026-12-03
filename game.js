@@ -16,6 +16,8 @@
   const dialogContent = document.querySelector("#dialog-content");
   const dialogAction = document.querySelector("#dialog-action");
   const nodeButtons = [...document.querySelectorAll(".node-button")];
+  const selectedField = document.querySelector("#selected-field");
+  const selectedFieldLabel = selectedField.querySelector(".selected-field-label");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const levels = [
@@ -25,13 +27,13 @@
     "Chromatic Maze",
     "Quadrupole Master"
   ];
-  const colors = ["#66e4ee", "#c796ff", "#ffcd75", "#ff91b9"];
+  const colors = ["#ff5f78", "#63b5ff", "#63e398", "#bd83ff"];
   const movementKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
   const nodes = [
-    { x: 0.33, y: 0.29, name: "North" },
-    { x: 0.72, y: 0.38, name: "East" },
-    { x: 0.64, y: 0.72, name: "South" },
-    { x: 0.28, y: 0.66, name: "West" }
+    { x: 0.33, y: 0.29, name: "Red" },
+    { x: 0.72, y: 0.38, name: "Blue" },
+    { x: 0.64, y: 0.72, name: "Green" },
+    { x: 0.28, y: 0.66, name: "Purple" }
   ];
   const predators = [
     { x: 0.49, y: 0.17, scale: 1 },
@@ -55,6 +57,7 @@
     movementFeedbackUntil: 0,
     keys: new Set(),
     selectedNode: -1,
+    hoveredNode: -1,
     tide: "EBB",
     reducedMotion: reduceMotion.matches,
     lastFrame: 0,
@@ -273,19 +276,20 @@
     const y = node.y * height;
     const color = colors[index];
     const active = state.selectedNode === index;
+    const hovered = state.hoveredNode === index;
     const pulse = state.reducedMotion ? 0 : Math.sin(time * 0.003 + index * 1.5) * 2;
     context.save();
     context.beginPath();
-    context.arc(x, y, (active ? 23 : 18) + pulse, 0, Math.PI * 2);
+    context.arc(x, y, (active ? 24 : hovered ? 21 : 18) + pulse, 0, Math.PI * 2);
     context.fillStyle = color;
-    context.globalAlpha = active ? 0.16 : 0.08;
-    context.shadowBlur = active ? 26 : 15;
+    context.globalAlpha = active ? 0.2 : hovered ? 0.14 : 0.08;
+    context.shadowBlur = active ? 28 : hovered ? 22 : 15;
     context.shadowColor = color;
     context.fill();
     context.globalAlpha = 1;
-    context.shadowBlur = active ? 17 : 10;
+    context.shadowBlur = active ? 19 : hovered ? 14 : 10;
     context.strokeStyle = color;
-    context.lineWidth = active ? 2 : 1.5;
+    context.lineWidth = active ? 2.5 : hovered ? 2 : 1.5;
     context.beginPath();
     context.arc(x, y, 10 + pulse * 0.25, 0, Math.PI * 2);
     context.stroke();
@@ -298,6 +302,40 @@
     context.font = "500 9px 'DM Mono', monospace";
     context.textAlign = "center";
     context.fillText(node.name.toUpperCase(), x, y + 29);
+    context.restore();
+  }
+
+  function drawNodeConnections(width, height, time) {
+    const links = [[0, 1], [1, 2], [2, 3], [3, 0]];
+    context.save();
+    context.lineCap = "round";
+    links.forEach(([fromIndex, toIndex], linkIndex) => {
+      const from = nodes[fromIndex];
+      const to = nodes[toIndex];
+      const startX = from.x * width;
+      const startY = from.y * height;
+      const endX = to.x * width;
+      const endY = to.y * height;
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(endX, endY);
+      context.strokeStyle = "rgba(132, 210, 170, 0.2)";
+      context.lineWidth = 1.2;
+      context.setLineDash([3, 8]);
+      context.lineDashOffset = state.reducedMotion ? 0 : -time * 0.018;
+      context.stroke();
+      context.setLineDash([]);
+
+      const progress = state.reducedMotion ? 0.5 : (time * 0.0002 + linkIndex * 0.25) % 1;
+      const particleX = startX + (endX - startX) * progress;
+      const particleY = startY + (endY - startY) * progress;
+      context.beginPath();
+      context.arc(particleX, particleY, 2.2, 0, Math.PI * 2);
+      context.fillStyle = colors[fromIndex];
+      context.shadowBlur = 10;
+      context.shadowColor = colors[fromIndex];
+      context.fill();
+    });
     context.restore();
   }
 
@@ -555,6 +593,7 @@
     context.clearRect(0, 0, width, height);
     drawBackground(width, height, timestamp);
     drawEnergyTube(width, height);
+    drawNodeConnections(width, height, timestamp);
     drawTide(width, height);
     drawStart(width, height);
     drawDestination(width, height, timestamp);
@@ -582,6 +621,22 @@
     statusValue.textContent = state.mode === "playing" && performance.now() < state.movementFeedbackUntil
       ? "Ion responding"
       : status[state.mode];
+  }
+
+  function syncNodeControls() {
+    nodeButtons.forEach((button, index) => {
+      const active = state.selectedNode === index;
+      button.classList.toggle("is-selected", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    const activeNode = nodes[state.selectedNode];
+    selectedField.classList.toggle("is-active", Boolean(activeNode));
+    selectedFieldLabel.textContent = activeNode ? `${activeNode.name} energy active` : "No field selected";
+    if (activeNode) {
+      selectedField.style.setProperty("--field-color", colors[state.selectedNode]);
+    } else {
+      selectedField.style.removeProperty("--field-color");
+    }
   }
 
   function showToast(message) {
@@ -627,11 +682,7 @@
     if (state.mode === "ready") startGame();
     if (state.mode === "paused") return;
     state.selectedNode = state.selectedNode === index ? -1 : index;
-    nodeButtons.forEach((button, buttonIndex) => {
-      const active = state.selectedNode === buttonIndex;
-      button.classList.toggle("is-selected", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
+    syncNodeControls();
     showToast(state.selectedNode < 0 ? "Pigment field released" : `${nodes[index].name} field · ${state.tide.toLowerCase()} current`);
     drawScene(performance.now());
   }
@@ -691,10 +742,7 @@
     state.selectedNode = -1;
     state.tide = "EBB";
     state.lastTimestamp = performance.now();
-    nodeButtons.forEach((button) => {
-      button.classList.remove("is-selected");
-      button.setAttribute("aria-pressed", "false");
-    });
+    syncNodeControls();
     setMode("ready");
     updateHud();
     showToast("Expedition reset · ready when you are");
@@ -838,6 +886,13 @@
     drawScene(performance.now());
   }
 
+  function getNodeAtPointer(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    return nodes.findIndex((node) => Math.hypot(x - node.x * bounds.width, y - node.y * bounds.height) < 30);
+  }
+
   playButton.addEventListener("click", startGame);
   document.querySelector("#how-button").addEventListener("click", () => openDialog("guide"));
   document.querySelector("#settings-button").addEventListener("click", () => openDialog("settings"));
@@ -853,11 +908,25 @@
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    const nodeIndex = getNodeAtPointer(event);
+    if (nodeIndex >= 0) {
+      activateNode(nodeIndex);
+      return;
+    }
     setIonTargetFromPointer(event, true);
     if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.buttons & 1) setIonTargetFromPointer(event, false);
+    const hoveredNode = getNodeAtPointer(event);
+    if (state.hoveredNode !== hoveredNode) {
+      state.hoveredNode = hoveredNode;
+      canvas.classList.toggle("node-hover", hoveredNode >= 0);
+    }
+    if ((event.buttons & 1) && hoveredNode < 0) setIonTargetFromPointer(event, false);
+  });
+  canvas.addEventListener("pointerleave", () => {
+    state.hoveredNode = -1;
+    canvas.classList.remove("node-hover");
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
@@ -897,6 +966,7 @@
   }
 
   resizeCanvas();
+  syncNodeControls();
   updateHud();
   window.requestAnimationFrame(animate);
 })();

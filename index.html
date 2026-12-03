@@ -117,20 +117,26 @@
     <section class="controls-panel panel" aria-label="Quadrupole controls">
       <div class="controls-intro">
         <span class="controls-orbit" aria-hidden="true">✦</span>
-        <div><p class="eyebrow">FIELD CONTROLS</p><h2>Quadrupole nodes</h2></div>
+        <div>
+          <p class="eyebrow">FIELD CONTROLS</p>
+          <h2>Quadrupole nodes</h2>
+          <span class="selected-field" id="selected-field" aria-live="polite">
+            <i aria-hidden="true"></i><span class="selected-field-label">No field selected</span>
+          </span>
+        </div>
       </div>
       <div class="node-controls">
-        <button class="node-button node-cyan" type="button" data-node="0" aria-label="Shift cyan node pigment. Shortcut 1" aria-pressed="false">
-          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>North</strong><small>CYAN FIELD</small></span><kbd>1</kbd>
+        <button class="node-button node-red" type="button" data-node="0" aria-label="Activate red energy node. Shortcut 1" aria-pressed="false">
+          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>Red Node</strong><small>RED ENERGY</small></span><kbd>1</kbd>
         </button>
-        <button class="node-button node-violet" type="button" data-node="1" aria-label="Shift violet node pigment. Shortcut 2" aria-pressed="false">
-          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>East</strong><small>VIOLET FIELD</small></span><kbd>2</kbd>
+        <button class="node-button node-blue" type="button" data-node="1" aria-label="Activate blue energy node. Shortcut 2" aria-pressed="false">
+          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>Blue Node</strong><small>BLUE ENERGY</small></span><kbd>2</kbd>
         </button>
-        <button class="node-button node-amber" type="button" data-node="2" aria-label="Shift amber node pigment. Shortcut 3" aria-pressed="false">
-          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>South</strong><small>AMBER FIELD</small></span><kbd>3</kbd>
+        <button class="node-button node-green" type="button" data-node="2" aria-label="Activate green energy node. Shortcut 3" aria-pressed="false">
+          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>Green Node</strong><small>GREEN ENERGY</small></span><kbd>3</kbd>
         </button>
-        <button class="node-button node-rose" type="button" data-node="3" aria-label="Shift rose node pigment. Shortcut 4" aria-pressed="false">
-          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>West</strong><small>ROSE FIELD</small></span><kbd>4</kbd>
+        <button class="node-button node-purple" type="button" data-node="3" aria-label="Activate purple energy node. Shortcut 4" aria-pressed="false">
+          <span class="node-glyph" aria-hidden="true">✧</span><span class="node-text"><strong>Purple Node</strong><small>PURPLE ENERGY</small></span><kbd>4</kbd>
         </button>
       </div>
       <div class="input-hint"><span class="keyboard-icon" aria-hidden="true">⌨</span><span><kbd>WASD</kbd> / arrows steer <i>·</i> click scene to guide</span></div>
