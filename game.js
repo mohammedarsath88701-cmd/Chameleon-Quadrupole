@@ -52,6 +52,7 @@
   const levelSelectCards = [...document.querySelectorAll(".level-card")];
   const levelProgressSummary = document.querySelector("#level-progress-summary");
   const levelSelectHomeButton = document.querySelector("#level-select-home");
+  const creditsButton = document.querySelector("#credits-button");
   const nodeButtons = [...document.querySelectorAll(".node-button")];
   const selectedField = document.querySelector("#selected-field");
   const selectedFieldLabel = selectedField.querySelector(".selected-field-label");
@@ -2205,6 +2206,18 @@
         makeParticles(sceneSize().width, sceneSize().height);
         drawScene(performance.now());
       });
+    } else if (mode === "credits") {
+      dialogEyebrow.textContent = "FIELD CREDITS";
+      dialogTitle.textContent = "CHAMELEON QUADRAPOLE";
+      dialogContent.innerHTML = `
+        <p>A five-level 2D physics puzzle through a living chromatic jungle.</p>
+        <ul>
+          <li>Game logic and interaction: Vanilla JavaScript.</li>
+          <li>Interface and visual effects: HTML5, CSS3, and HTML5 Canvas.</li>
+          <li>Original synthesized music, ambience, and sound effects: Web Audio API.</li>
+          <li>Designed for play in a modern web browser, with no external game engine or audio library.</li>
+        </ul>`;
+      dialogAction.innerHTML = 'Back to expedition <span class="button-arrow" aria-hidden="true">→</span>';
     } else {
       dialogEyebrow.textContent = "FIELD GUIDE";
       dialogTitle.textContent = "How to play";
@@ -2949,6 +2962,7 @@
   });
   document.querySelector("#how-button").addEventListener("click", () => openDialog("guide"));
   document.querySelector("#settings-button").addEventListener("click", () => openDialog("settings"));
+  creditsButton.addEventListener("click", () => openDialog("credits"));
   document.querySelector("#dialog-close").addEventListener("click", () => dialog.close());
   dialogAction.addEventListener("click", () => dialog.close());
   document.querySelector("#reset-button").addEventListener("click", resetGame);

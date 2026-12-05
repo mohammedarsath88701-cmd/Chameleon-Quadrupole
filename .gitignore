@@ -1,0 +1,11 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local editor settings
+.vscode/
+
+# Temporary output and installed packages
+*.log
+node_modules/
