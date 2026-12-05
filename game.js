@@ -60,19 +60,113 @@
     "Chromatic Maze",
     "Quadrupole Master"
   ];
+  const forestPredatorPatterns = [
+    { cycle: 10.5, activeFor: 3.1, phase: 0.2, fade: 0.65 },
+    { cycle: 12, activeFor: 3.6, phase: 4, fade: 0.9 },
+    { cycle: 9.5, activeFor: 2.8, phase: 2.3, fade: 0.55 }
+  ];
+  const mazePredatorPatterns = [
+    { cycle: 7.8, activeFor: 3.4, phase: 2, fade: 0.55 },
+    { cycle: 9.1, activeFor: 4.1, phase: 5, fade: 0.75 },
+    { cycle: 8.6, activeFor: 3, phase: 0.5, fade: 0.5 }
+  ];
+  const masterPredatorPatterns = [
+    { cycle: 7.2, activeFor: 3.4, phase: 1.3, fade: 0.45 },
+    { cycle: 8.1, activeFor: 3.8, phase: 5.2, fade: 0.55 },
+    { cycle: 7.7, activeFor: 3.1, phase: 3.7, fade: 0.45 }
+  ];
+  const difficultySettings = [
+    {
+      difficulty: "EASY",
+      description: "A gentle introduction with a clear, open trail, slow currents, and relaxed predator rhythms.",
+      hint: "Steer gently with W/D or the arrow keys. Release the controls to let the current carry you.",
+      duration: 120,
+      lives: 4,
+      movement: { tideStrength: 0.68, playerAcceleration: 0.14, targetAcceleration: 0.18, maxSpeed: 0.072 },
+      tideDuration: 18000,
+      predatorCount: 2,
+      predators: [
+        { cycle: 17, activeFor: 3, phase: 0, fade: 0.55 },
+        { cycle: 19, activeFor: 3.2, phase: 7, fade: 0.6 },
+        { cycle: 21, activeFor: 3, phase: 12, fade: 0.55 }
+      ],
+      obstacleCount: 0,
+      obstacleSpeed: 0,
+      energy: { drain: 7, recharge: 12 },
+      completionBonus: 100
+    },
+    {
+      difficulty: "MEDIUM",
+      description: "Read the ebb and flood, switch colours at each tidal gate, and plan for a quicker current.",
+      hint: "The next tidal gate shows its required colour. Match that node early, and release it between gates to recharge.",
+      duration: 115,
+      lives: 4,
+      movement: { tideStrength: 0.8, playerAcceleration: 0.15, targetAcceleration: 0.19, maxSpeed: 0.078 },
+      tideDuration: 12500,
+      predatorCount: 3,
+      predators: [
+        { cycle: 13, activeFor: 4, phase: 2, fade: 0.6 },
+        { cycle: 15, activeFor: 4.5, phase: 8, fade: 0.7 },
+        { cycle: 14, activeFor: 4, phase: 5, fade: 0.6 }
+      ],
+      obstacleCount: 0,
+      obstacleSpeed: 0,
+      energy: { drain: 8, recharge: 11 },
+      completionBonus: 125
+    },
+    {
+      difficulty: "MEDIUM TO HARD",
+      description: "A longer winding trail brings active predator rhythms and moving thorn pods into play.",
+      hint: "Watch for a WARNING before each eye or thorn. Reverse briefly, then move through as the danger clears.",
+      duration: 110,
+      lives: 3,
+      movement: { tideStrength: 0.9, playerAcceleration: 0.16, targetAcceleration: 0.2, maxSpeed: 0.084 },
+      tideDuration: 11000,
+      predatorCount: 3,
+      predators: forestPredatorPatterns,
+      obstacleCount: 2,
+      obstacleSpeed: 0.78,
+      energy: { drain: 9, recharge: 10 },
+      completionBonus: 150
+    },
+    {
+      difficulty: "HARD",
+      description: "Navigate a complex trail, align four colour gates, and avoid more active eyes and faster prisms.",
+      hint: "Use H if you lose track of the next gate; select its named node before you reach it.",
+      duration: 105,
+      lives: 3,
+      movement: { tideStrength: 1, playerAcceleration: 0.17, targetAcceleration: 0.21, maxSpeed: 0.09 },
+      tideDuration: 9500,
+      predatorCount: 3,
+      predators: mazePredatorPatterns,
+      obstacleCount: 3,
+      obstacleSpeed: 0.95,
+      energy: { drain: 10, recharge: 9 },
+      completionBonus: 175
+    },
+    {
+      difficulty: "VERY HARD",
+      description: "Master a long, twisting route with four tide-and-colour gates, vigilant hunters, and four wardens.",
+      hint: "At a sealed gate, check both its colour and tide. If the field is correct, wait safely for the displayed tide.",
+      duration: 100,
+      lives: 3,
+      movement: { tideStrength: 1.08, playerAcceleration: 0.18, targetAcceleration: 0.22, maxSpeed: 0.095 },
+      tideDuration: 8500,
+      predatorCount: 3,
+      predators: masterPredatorPatterns,
+      obstacleCount: 4,
+      obstacleSpeed: 1.08,
+      energy: { drain: 11, recharge: 8 },
+      completionBonus: 200
+    }
+  ];
   const colors = ["#ff5f78", "#63b5ff", "#63e398", "#bd83ff"];
   const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff", "#50dbe1", "#f080c0", "#ffcb68", "#70edbd", "#d18bff", "#fff18a"];
-  const nodeAccelerations = [0.052, 0.068, 0.082, 0.06];
-  const tideDuration = 10000;
-  const levelTideDurations = [18000, 6500, 10000, 8500, 7000];
-  const levelDuration = 90;
-  const maximumLives = 3;
   const maximumEnergy = 100;
-  const energyDrainRate = 12;
-  const energyRechargeRate = 8;
+  const nodeAccelerations = [0.06, 0.06, 0.06, 0.06];
   const pathCheckpointCount = 10;
   const pathCheckpointPoints = 10;
-  const destinationBonus = 100;
+  const lifeCompletionBonus = 25;
   const bestScoreStorageKey = "chameleon-quadrupole-best-score";
   const progressStorageKey = "chameleon-quadrupole-progress-v1";
   const movementKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
@@ -87,30 +181,15 @@
     { progress: 0.52, name: "Amber eye", color: "#ffd66e", cycle: 15, activeFor: 6, phase: 8, scale: 1, dangerRadius: 46, collisionRadius: 16 },
     { progress: 0.82, name: "Crimson eye", color: "#ff647d", cycle: 18, activeFor: 7, phase: 12, scale: 0.9, dangerRadius: 43, collisionRadius: 15 }
   ];
-  const forestPredatorPatterns = [
-    { cycle: 8.8, activeFor: 3.1, phase: 0.2, fade: 0.65 },
-    { cycle: 10.4, activeFor: 4.2, phase: 4, fade: 0.9 },
-    { cycle: 7.6, activeFor: 2.5, phase: 2.3, fade: 0.48 }
-  ];
   const forestObstacles = [
     { progress: 0.31, amplitude: 0.035, speed: 1.15, phase: 0, color: "#f0a3ff", name: "Violet thorn" },
     { progress: 0.59, amplitude: 0.043, speed: 0.82, phase: 2.4, color: "#70f2d0", name: "Jade thorn" },
     { progress: 0.79, amplitude: 0.03, speed: 1.38, phase: 4.1, color: "#ff9cad", name: "Rose thorn" }
   ];
-  const mazePredatorPatterns = [
-    { cycle: 7.8, activeFor: 3.4, phase: 2, fade: 0.55 },
-    { cycle: 9.1, activeFor: 4.1, phase: 5, fade: 0.75 },
-    { cycle: 8.6, activeFor: 3, phase: 0.5, fade: 0.5 }
-  ];
   const mazeObstacles = [
     { progress: 0.29, amplitude: 0.025, speed: 1.1, phase: 0.6, color: "#ff6d9d", name: "Rose prism" },
     { progress: 0.56, amplitude: 0.032, speed: 0.9, phase: 2.8, color: "#5fe8dc", name: "Cyan prism" },
     { progress: 0.77, amplitude: 0.026, speed: 1.25, phase: 4.5, color: "#c27bff", name: "Violet prism" }
-  ];
-  const masterPredatorPatterns = [
-    { cycle: 7.2, activeFor: 3.4, phase: 1.3, fade: 0.45 },
-    { cycle: 8.1, activeFor: 3.8, phase: 5.2, fade: 0.55 },
-    { cycle: 7.7, activeFor: 3.1, phase: 3.7, fade: 0.45 }
   ];
   const masterObstacles = [
     { progress: 0.25, amplitude: 0.026, speed: 1.25, phase: 0.8, color: "#ff77b7", name: "Rose warden" },
@@ -140,9 +219,9 @@
     levelIndex: 0,
     levelScoreStart: 0,
     scoreCheckpoint: 0,
-    lives: maximumLives,
+    lives: difficultySettings[0].lives,
     energy: maximumEnergy,
-    levelTimeRemaining: levelDuration,
+    levelTimeRemaining: difficultySettings[0].duration,
     timeWarningSent: false,
     energyWarningSent: false,
     elapsed: 0,
@@ -172,7 +251,7 @@
     masterGateLockReason: "",
     masterGateFlashAt: 0,
     tide: "EBB",
-    tideTimeRemaining: levelTideDurations[0],
+    tideTimeRemaining: difficultySettings[0].tideDuration,
     tideWarningSecond: 0,
     tideBlend: 0,
     reducedMotion: reduceMotion.matches,
@@ -186,9 +265,9 @@
 
   const pathsByLevel = [
     [
-      { start: [0.11, 0.55], control1: [0.23, 0.34], control2: [0.31, 0.81], end: [0.43, 0.54] },
-      { start: [0.43, 0.54], control1: [0.56, 0.27], control2: [0.58, 0.77], end: [0.72, 0.49] },
-      { start: [0.72, 0.49], control1: [0.82, 0.31], control2: [0.86, 0.64], end: [0.91, 0.43] }
+      { start: [0.11, 0.55], control1: [0.21, 0.49], control2: [0.33, 0.61], end: [0.43, 0.54] },
+      { start: [0.43, 0.54], control1: [0.53, 0.47], control2: [0.62, 0.57], end: [0.72, 0.49] },
+      { start: [0.72, 0.49], control1: [0.79, 0.44], control2: [0.86, 0.51], end: [0.91, 0.45] }
     ],
     [
       { start: [0.1, 0.57], control1: [0.16, 0.28], control2: [0.22, 0.82], end: [0.29, 0.45] },
@@ -247,8 +326,19 @@
     return { width: rect.width, height: rect.height };
   }
 
+  function getDifficultySettings() {
+    return difficultySettings[state.levelIndex];
+  }
+
+  function getLevelObstacles() {
+    const obstacles = state.levelIndex === 2 ? forestObstacles
+      : state.levelIndex === 3 ? mazeObstacles
+        : state.levelIndex === 4 ? masterObstacles : [];
+    return obstacles.slice(0, getDifficultySettings().obstacleCount);
+  }
+
   function getTideDuration() {
-    return levelTideDurations[state.levelIndex] || tideDuration;
+    return getDifficultySettings().tideDuration;
   }
 
   function seededRandom(seed) {
@@ -728,26 +818,14 @@
   }
 
   function isPredatorActive(eye) {
-    if (state.levelIndex === 1) {
-      const index = predators.indexOf(eye);
-      const patterns = [
-        { cycle: 8, activeFor: 2.8, phase: 4.5 },
-        { cycle: 9, activeFor: 3.2, phase: 0.8 },
-        { cycle: 8.5, activeFor: 2.8, phase: 5.4 }
-      ];
-      const pattern = patterns[index] || patterns[0];
-      return (state.elapsed + pattern.phase) % pattern.cycle < pattern.activeFor;
-    }
-    if (state.levelIndex >= 2 && state.levelIndex <= 4) return getPredatorIntensity(eye) >= 0.72;
-    return (state.elapsed + eye.phase) % eye.cycle < eye.activeFor;
+    return getPredatorIntensity(eye) >= 0.72;
   }
 
   function getPredatorIntensity(eye) {
-    if (state.levelIndex < 2 || state.levelIndex > 4) return isPredatorActive(eye) ? 1 : 0;
     const index = predators.indexOf(eye);
-    const patterns = state.levelIndex === 2 ? forestPredatorPatterns
-      : state.levelIndex === 3 ? mazePredatorPatterns : masterPredatorPatterns;
-    const pattern = patterns[index] || patterns[0];
+    const settings = getDifficultySettings();
+    const pattern = settings.predators[index];
+    if (!pattern || index >= settings.predatorCount) return 0;
     const phase = (state.elapsed + pattern.phase) % pattern.cycle;
     if (phase >= pattern.activeFor) return 0;
     const fadeIn = Math.min(1, phase / pattern.fade);
@@ -757,12 +835,14 @@
   }
 
   function movingObstacleProgress(obstacle) {
-    const progress = obstacle.progress + obstacle.amplitude * Math.sin(state.elapsed * obstacle.speed + obstacle.phase);
+    const progress = obstacle.progress + obstacle.amplitude
+      * Math.sin(state.elapsed * obstacle.speed * getDifficultySettings().obstacleSpeed + obstacle.phase);
     return Math.max(0.02, Math.min(0.98, progress));
   }
 
   function drawObstacleZones(width, height, time) {
     predators.forEach((eye) => {
+      if (predators.indexOf(eye) >= getDifficultySettings().predatorCount) return;
       const intensity = getPredatorIntensity(eye);
       const active = intensity > 0.02;
       const phasedLevel = state.levelIndex >= 2 && state.levelIndex <= 4;
@@ -796,8 +876,7 @@
 
   function drawMovingObstacles(width, height, time) {
     if (state.levelIndex < 2 || state.levelIndex > 4) return;
-    const obstacles = state.levelIndex === 2 ? forestObstacles
-      : state.levelIndex === 3 ? mazeObstacles : masterObstacles;
+    const obstacles = getLevelObstacles();
     obstacles.forEach((obstacle, index) => {
       const progress = movingObstacleProgress(obstacle);
       const point = pointOnPath(progress, width, height);
@@ -848,6 +927,7 @@
   }
 
   function drawPredator(eye, width, height, time, index) {
+    if (index >= getDifficultySettings().predatorCount) return;
     const point = pointOnPath(eye.progress, width, height);
     const x = point.x;
     const y = point.y;
@@ -1609,6 +1689,23 @@
     state.toastTimeout = window.setTimeout(() => toast.classList.remove("is-visible"), 1800);
   }
 
+  function showLevelHint() {
+    let hint = getDifficultySettings().hint;
+    if (state.levelIndex === 1 && state.fieldGateIndex < tidalFieldGates.length) {
+      hint = `Next gate: select the ${nodes[tidalFieldGates[state.fieldGateIndex].node].name} node. Release it after crossing to recharge.`;
+    } else if (state.levelIndex === 3 && state.mazeGateIndex < mazeGates.length) {
+      hint = `Next gate: select the ${nodes[mazeGates[state.mazeGateIndex].node].name} node before the marker.`;
+    } else if (state.levelIndex === 4 && state.masterGateIndex < masterGates.length) {
+      const gate = masterGates[state.masterGateIndex];
+      hint = state.selectedNode === gate.node
+        ? `Field aligned. Wait for the ${gate.tide} tide, then cross the gate.`
+        : `Next gate: select ${nodes[gate.node].name} and cross during the ${gate.tide} tide.`;
+    } else if (state.dangerStatus === "WARNING") {
+      hint = "Danger is close. Reverse or pause your movement, then continue when the warning clears.";
+    }
+    showToast(`HINT · ${hint}`);
+  }
+
   function setMode(mode) {
     state.mode = mode;
     if (mode === "playing") {
@@ -1717,12 +1814,12 @@
       dialogEyebrow.textContent = "FIELD GUIDE";
       dialogTitle.textContent = "How to play";
       dialogContent.innerHTML = `
-        <p>Guide the ion safely to the destination through all five levels. Each level gives you 90 seconds and three expedition lives.</p>
+        <p>Guide the ion safely through all five levels. Each level has its own timer, lives, current, and field-energy balance. Press <kbd>H</kbd> at any time for an optional level-specific hint.</p>
         <ul>
           <li>Use <kbd>W</kbd>/<kbd>D</kbd> or <kbd>↑</kbd>/<kbd>→</kbd> to advance and <kbd>A</kbd>/<kbd>S</kbd> or <kbd>←</kbd>/<kbd>↓</kbd> to reverse along the tube. Click a tube point to guide the ion there.</li>
           <li>Press <kbd>1</kbd>–<kbd>4</kbd> or click a node to shift its pigment field.</li>
-          <li>Earn points for each 10% of new route progress and a 100-point bonus for a safe delivery. Your best score is saved in this browser.</li>
-          <li>Active nodes use 12% energy per second; energy recharges at 8% per second while no node is selected.</li>
+          <li>Earn points for each 10% of new route progress, a level-scaled safe-delivery bonus, and extra points for lives remaining. Your best score is saved in this browser.</li>
+          <li>Node energy drains while selected and recharges while released; the rates are tuned to each level.</li>
           <li>Watch the predator indicator. Reverse or tune a node when an active eye guards the route.</li>
           <li>In Tidal Challenge, activate the matching colour node before crossing each numbered field gate.</li>
           <li>In Predator Forest, watch for eyes that appear in different rhythms and thorn pods that patrol the tube.</li>
@@ -1737,7 +1834,7 @@
 
   function resetLevelAttempt(resetScoreProgress) {
     state.elapsed = 0;
-    state.levelTimeRemaining = levelDuration;
+    state.levelTimeRemaining = getDifficultySettings().duration;
     state.timeWarningSent = false;
     state.energy = maximumEnergy;
     state.energyWarningSent = false;
@@ -1782,7 +1879,7 @@
     state.score = 0;
     state.levelIndex = levelIndex;
     state.levelScoreStart = 0;
-    state.lives = maximumLives;
+    state.lives = getDifficultySettings().lives;
     resetLevelAttempt(true);
     makeParticles(sceneSize().width, sceneSize().height);
     resetStartScreen();
@@ -1812,9 +1909,7 @@
       }
     }
     if (state.levelIndex >= 2 && state.levelIndex <= 4) {
-      const obstacles = state.levelIndex === 2 ? forestObstacles
-        : state.levelIndex === 3 ? mazeObstacles : masterObstacles;
-      for (const obstacle of obstacles) {
+      for (const obstacle of getLevelObstacles()) {
         const obstaclePoint = pointOnPath(movingObstacleProgress(obstacle), width, height);
         if (Math.hypot(point.x - obstaclePoint.x, point.y - obstaclePoint.y) <= 14 + ionRadius) {
           return {
@@ -1834,6 +1929,7 @@
     let nearestName = "";
     let nearestIsMovingObstacle = false;
     predators.forEach((eye, index) => {
+      if (index >= getDifficultySettings().predatorCount) return;
       const distance = Math.abs(state.ionProgress - eye.progress);
       if (distance < nearestDistance) {
         nearestDistance = distance;
@@ -1848,9 +1944,7 @@
     });
     let movingObstacleWarning = false;
     if (state.levelIndex >= 2 && state.levelIndex <= 4) {
-      const obstacles = state.levelIndex === 2 ? forestObstacles
-        : state.levelIndex === 3 ? mazeObstacles : masterObstacles;
-      obstacles.forEach((obstacle) => {
+      getLevelObstacles().forEach((obstacle) => {
         const distance = Math.abs(state.ionProgress - movingObstacleProgress(obstacle));
         if (distance < 0.085) movingObstacleWarning = true;
         if (distance < nearestDistance) {
@@ -1878,29 +1972,19 @@
   function resetStartScreen() {
     startScreen.classList.remove("is-failure");
     startScreen.classList.remove("is-complete");
-    const difficulty = ["EASY", "MEDIUM", "MEDIUM TO HARD", "HARD", "VERY HARD"][state.levelIndex];
-    startEyebrow.textContent = `LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} · ${difficulty}`;
+    const settings = getDifficultySettings();
+    startEyebrow.textContent = `LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} · ${settings.difficulty}`;
     startTitle.textContent = levels[state.levelIndex];
-    startDescription.textContent = state.levelIndex === 1
-      ? "Ride the faster ebb and flood currents. Pass each tidal gate by matching its glowing field colour."
-      : state.levelIndex === 2
-        ? "Enter the chromatic jungle: use W/D to advance, A/S to reverse, and 1–4 to tune the field. Read each predator eye's warning rhythm and slip past moving thorn pods."
-        : state.levelIndex === 3
-          ? "Choose the lit route through the chromatic maze. Match each gate to its colour node, read the tide and avoid the red dead ends."
-          : state.levelIndex === 4
-            ? "The final trial combines every skill: choose the winding route, align all four colour gates with the changing tide and pass the hunters for safe-section bonuses."
-          : state.levelIndex === 0
-            ? "Your first expedition: guide the ion through the glowing tube and learn to shift the four colour fields."
-            : "Guide the ion through the glowing tube and shift the four colour fields to reach the destination.";
+    startDescription.textContent = settings.description;
     startHint.innerHTML = state.levelIndex === 1
-      ? "<kbd>1</kbd>–<kbd>4</kbd> MATCH EACH GATE · WATCH FOR TIDE REVERSALS"
+      ? "<kbd>1</kbd>–<kbd>4</kbd> MATCH EACH GATE · <kbd>H</kbd> OPTIONAL HINT"
       : state.levelIndex === 2
-        ? "<kbd>W</kbd>/<kbd>D</kbd> ADVANCE · <kbd>A</kbd>/<kbd>S</kbd> REVERSE · TIME THE THORNS"
+        ? "<kbd>W</kbd>/<kbd>D</kbd> ADVANCE · <kbd>A</kbd>/<kbd>S</kbd> REVERSE · <kbd>H</kbd> HINT"
         : state.levelIndex === 3
-          ? "MATCH THE GLOWING GATE · AVOID RED DEAD ENDS"
+          ? "MATCH THE GLOWING GATE · <kbd>H</kbd> OPTIONAL HINT"
           : state.levelIndex === 4
-            ? "MATCH THE FIELD · WAIT FOR THE REQUIRED TIDE · PASS SAFELY FOR BONUS"
-          : "<kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE";
+            ? "MATCH THE FIELD · WATCH THE TIDE · <kbd>H</kbd> HINT"
+            : "<kbd>W</kbd>/<kbd>D</kbd> STEER · CLICK TUBE TO GUIDE · <kbd>H</kbd> OPTIONAL HINT";
     playButton.hidden = false;
     playButtonLabel.textContent = `Begin Level ${state.levelIndex + 1}`;
     retryButton.hidden = true;
@@ -1989,6 +2073,7 @@
     if (state.mode === "level-complete") {
       state.levelIndex += 1;
       state.levelScoreStart = state.score;
+      state.lives = getDifficultySettings().lives;
       resetLevelAttempt(true);
       makeParticles(sceneSize().width, sceneSize().height);
       resetStartScreen();
@@ -2058,8 +2143,9 @@
   }
 
   function updateEnergy(delta) {
+    const energySettings = getDifficultySettings().energy;
     if (state.selectedNode >= 0) {
-      state.energy = Math.max(0, state.energy - energyDrainRate * delta / 1000);
+      state.energy = Math.max(0, state.energy - energySettings.drain * delta / 1000);
       if (state.energy === 0) {
         state.selectedNode = -1;
         syncNodeControls();
@@ -2067,7 +2153,7 @@
         emitGameSignal("energy-depleted");
       }
     } else {
-      state.energy = Math.min(maximumEnergy, state.energy + energyRechargeRate * delta / 1000);
+      state.energy = Math.min(maximumEnergy, state.energy + energySettings.recharge * delta / 1000);
     }
 
     if (state.energy <= 25 && !state.energyWarningSent) {
@@ -2093,7 +2179,7 @@
       const eyePoint = pointOnPath(eye.progress, width, height);
       if (Math.hypot(point.x - eyePoint.x, point.y - eyePoint.y) <= eye.dangerRadius) return false;
     }
-    for (const obstacle of masterObstacles) {
+    for (const obstacle of getLevelObstacles()) {
       const obstaclePoint = pointOnPath(movingObstacleProgress(obstacle), width, height);
       if (Math.hypot(point.x - obstaclePoint.x, point.y - obstaclePoint.y) <= 38) return false;
     }
@@ -2102,10 +2188,12 @@
 
   function finishLevel(timestamp) {
     const completedLevel = levels[state.levelIndex];
-    awardPoints(destinationBonus, "safe-destination");
+    const destinationBonus = getDifficultySettings().completionBonus;
+    const livesBonus = state.lives * lifeCompletionBonus;
+    awardPoints(destinationBonus + livesBonus, "safe-destination");
     const levelScore = recordLevelCompletion();
-    emitGameSignal("level-complete", { level: state.levelIndex + 1, bonus: destinationBonus });
-    showToast(`${completedLevel} complete · +${destinationBonus} destination bonus`);
+    emitGameSignal("level-complete", { level: state.levelIndex + 1, bonus: destinationBonus, livesBonus });
+    showToast(`${completedLevel} complete · +${destinationBonus + livesBonus} delivery bonus`);
 
     if (state.levelIndex < levels.length - 1) {
       state.mode = "level-complete";
@@ -2121,7 +2209,7 @@
       startScreen.classList.remove("is-hidden");
       startEyebrow.textContent = `LEVEL ${state.levelIndex + 1} COMPLETED`;
       startTitle.textContent = completedLevel;
-      startDescription.textContent = `Safe delivery · level score ${levelScore.toString().padStart(4, "0")} · +${destinationBonus} destination bonus.`;
+      startDescription.textContent = `Safe delivery · level score ${levelScore.toString().padStart(4, "0")} · +${destinationBonus} completion · +${livesBonus} lives bonus.`;
       startHint.textContent = state.levelIndex === 0 ? "NEXT: TIDAL CHALLENGE" : `NEXT: ${levels[state.levelIndex + 1].toUpperCase()}`;
       playButton.hidden = true;
       howButton.hidden = true;
@@ -2181,13 +2269,16 @@
     const previousProgress = state.ionProgress;
     const seconds = delta / 1000;
     const tideDirection = state.tide === "EBB" ? 1 : -1;
+    const settings = getDifficultySettings();
     const currentAcceleration = state.ionTarget === null
-      ? tideDirection * (state.selectedNode >= 0 ? nodeAccelerations[state.selectedNode] : 0.026)
+      ? tideDirection * (state.selectedNode >= 0 ? nodeAccelerations[state.selectedNode] : 0.026) * settings.movement.tideStrength
       : 0;
-    const playerAcceleration = steering * (state.ionTarget === null ? 0.16 : 0.22);
+    const playerAcceleration = steering * (state.ionTarget === null
+      ? settings.movement.playerAcceleration
+      : settings.movement.targetAcceleration);
     const drag = Math.exp(-1.25 * seconds);
     state.ionVelocity = (state.ionVelocity + (currentAcceleration + playerAcceleration) * seconds) * drag;
-    state.ionVelocity = Math.max(-0.095, Math.min(0.095, state.ionVelocity));
+    state.ionVelocity = Math.max(-settings.movement.maxSpeed, Math.min(settings.movement.maxSpeed, state.ionVelocity));
     state.ionProgress = Math.max(0, Math.min(1, state.ionProgress + state.ionVelocity * seconds));
 
     if (state.levelIndex === 1 && state.fieldGateIndex < tidalFieldGates.length) {
@@ -2444,6 +2535,8 @@
     } else if (event.code === "Space") {
       event.preventDefault();
       togglePause();
+    } else if (key === "h") {
+      showLevelHint();
     } else if (key === "r") {
       resetGame();
     }
@@ -2462,6 +2555,7 @@
   state.bestScore = loadBestScore();
   resizeCanvas();
   syncNodeControls();
+  resetStartScreen();
   updateLevelSelectCards();
   updateHud();
   window.requestAnimationFrame(animate);
