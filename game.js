@@ -44,8 +44,10 @@
   const dialogTitle = document.querySelector("#dialog-title");
   const dialogContent = document.querySelector("#dialog-content");
   const dialogAction = document.querySelector("#dialog-action");
-  const levelSelectDialog = document.querySelector("#level-select-dialog");
-  const levelSelectOptions = [...document.querySelectorAll(".level-select-option")];
+  const levelSelectScreen = document.querySelector("#level-select-screen");
+  const levelSelectCards = [...document.querySelectorAll(".level-card")];
+  const levelProgressSummary = document.querySelector("#level-progress-summary");
+  const levelSelectHomeButton = document.querySelector("#level-select-home");
   const nodeButtons = [...document.querySelectorAll(".node-button")];
   const selectedField = document.querySelector("#selected-field");
   const selectedFieldLabel = selectedField.querySelector(".selected-field-label");
@@ -72,6 +74,7 @@
   const pathCheckpointPoints = 10;
   const destinationBonus = 100;
   const bestScoreStorageKey = "chameleon-quadrupole-best-score";
+  const progressStorageKey = "chameleon-quadrupole-progress-v1";
   const movementKeys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
   const nodes = [
     { x: 0.33, y: 0.29, name: "Red" },
@@ -133,7 +136,9 @@
     score: 0,
     bestScore: 0,
     bestScoreStorageAvailable: true,
+    progressStorageAvailable: true,
     levelIndex: 0,
+    levelScoreStart: 0,
     scoreCheckpoint: 0,
     lives: maximumLives,
     energy: maximumEnergy,
@@ -177,6 +182,7 @@
     toastTimeout: 0,
     lastTimestamp: 0
   };
+  let progression = loadProgress();
 
   const pathsByLevel = [
     [
@@ -1375,14 +1381,16 @@
               ? '<span aria-hidden="true">✧</span> Align each colour gate and tide · earn bonus points by passing safely'
           : '<span aria-hidden="true">✧</span> Click the tube or steer · switch colour fields with 1–4';
     levelItems.forEach((item, index) => {
-      const completed = index < state.levelIndex || (["level-complete", "completed"].includes(state.mode) && index === state.levelIndex);
+      const completed = progression.completedLevels[index];
+      const unlocked = progression.unlockedLevels[index];
       const current = index === state.levelIndex && !["level-complete", "completed"].includes(state.mode);
       item.classList.toggle("is-current", current);
       item.classList.toggle("is-complete", completed);
       item.classList.toggle("is-upcoming", !current && !completed);
+      item.classList.toggle("is-locked", !unlocked);
       if (current) item.setAttribute("aria-current", "step");
       else item.removeAttribute("aria-current");
-      item.querySelector(".level-state").textContent = completed ? "DONE" : current ? "NOW" : "SOON";
+      item.querySelector(".level-state").textContent = completed ? "DONE" : current ? "NOW" : unlocked ? "OPEN" : "LOCKED";
     });
   }
 
@@ -1448,6 +1456,111 @@
       showToast("Best score storage is unavailable in this browser");
       return 0;
     }
+  }
+
+  function defaultProgression() {
+    return {
+      unlockedLevels: levels.map((_, index) => index === 0),
+      completedLevels: levels.map(() => false),
+      bestScores: levels.map(() => 0)
+    };
+  }
+
+  function loadProgress() {
+    try {
+      const storedProgress = window.localStorage.getItem(progressStorageKey);
+      if (storedProgress === null) return defaultProgression();
+
+      const parsed = JSON.parse(storedProgress);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        console.warn("Saved level progression is invalid; starting with Level 1 unlocked.");
+        return defaultProgression();
+      }
+
+      const storedCompletions = Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [];
+      const completedLevels = [];
+      let previousLevelCompleted = true;
+      levels.forEach((_, index) => {
+        const completed = storedCompletions[index] === true && previousLevelCompleted;
+        completedLevels.push(completed);
+        previousLevelCompleted = completed;
+      });
+      const storedScores = Array.isArray(parsed.bestScores) ? parsed.bestScores : [];
+      const bestScores = levels.map((_, index) => {
+        const score = storedScores[index];
+        return Number.isSafeInteger(score) && score >= 0 ? score : 0;
+      });
+
+      return {
+        unlockedLevels: levels.map((_, index) => index === 0 || completedLevels[index - 1]),
+        completedLevels,
+        bestScores
+      };
+    } catch (error) {
+      state.progressStorageAvailable = false;
+      console.warn("Unable to read saved level progression from localStorage.", error);
+      showToast("Saved level progress is unavailable in this browser");
+      return defaultProgression();
+    }
+  }
+
+  function saveProgress() {
+    if (!state.progressStorageAvailable) return;
+    try {
+      window.localStorage.setItem(progressStorageKey, JSON.stringify(progression));
+    } catch (error) {
+      state.progressStorageAvailable = false;
+      console.warn("Unable to save level progression to localStorage.", error);
+      showToast("Level progress could not be saved");
+    }
+  }
+
+  function updateLevelSelectCards() {
+    let completedCount = 0;
+    let unlockedCount = 0;
+    levelSelectCards.forEach((card, index) => {
+      const unlocked = progression.unlockedLevels[index];
+      const completed = progression.completedLevels[index];
+      const bestScore = progression.bestScores[index];
+      const stateLabel = completed ? "COMPLETED" : unlocked ? "UNLOCKED" : "LOCKED";
+      const stateIcon = completed ? "✓" : unlocked ? "●" : "🔒";
+
+      if (completed) completedCount += 1;
+      if (unlocked) unlockedCount += 1;
+      card.disabled = !unlocked;
+      card.classList.toggle("is-locked", !unlocked);
+      card.classList.toggle("is-unlocked", unlocked && !completed);
+      card.classList.toggle("is-complete", completed);
+      card.setAttribute("aria-label", `Level ${index + 1}, ${levels[index]}, ${stateLabel.toLowerCase()}, difficulty ${card.querySelector(".level-card-difficulty").textContent}, best score ${bestScore}.`);
+      card.querySelector(".level-card-state-icon").textContent = stateIcon;
+      card.querySelector(".level-card-state-label").textContent = stateLabel;
+      card.querySelector(".level-card-best").textContent = `BEST ${bestScore.toString().padStart(4, "0")}`;
+      card.title = unlocked
+        ? `${completed ? "Replay" : "Play"} ${levels[index]}`
+        : `Complete ${levels[index - 1]} to unlock this level`;
+    });
+    levelProgressSummary.textContent = `${completedCount} / ${levels.length} COMPLETE · ${unlockedCount} UNLOCKED`;
+  }
+
+  function recordLevelCompletion() {
+    const levelIndex = state.levelIndex;
+    const levelScore = Math.max(0, state.score - state.levelScoreStart);
+    progression.completedLevels[levelIndex] = true;
+    progression.unlockedLevels[levelIndex] = true;
+    if (levelIndex + 1 < levels.length) progression.unlockedLevels[levelIndex + 1] = true;
+    if (levelScore > progression.bestScores[levelIndex]) {
+      progression.bestScores[levelIndex] = levelScore;
+    }
+    saveProgress();
+    updateLevelSelectCards();
+    updateHud();
+    emitGameSignal("level-progress-saved", {
+      level: levelIndex + 1,
+      completed: progression.completedLevels[levelIndex],
+      unlockedLevels: progression.unlockedLevels.map((unlocked) => unlocked),
+      bestScore: progression.bestScores[levelIndex]
+    });
+    return levelScore;
   }
 
   function awardPoints(points, reason) {
@@ -1529,11 +1642,24 @@
     emitGameSignal("new-expedition");
   }
 
-  function selectReplayLevel(levelIndex) {
+  function openLevelSelect() {
+    if (state.mode === "playing" || state.mode === "paused" || levelSelectScreen.open) return;
+    updateLevelSelectCards();
+    levelSelectScreen.showModal();
+    const firstUnlockedCard = levelSelectCards.find((card) => !card.disabled);
+    if (firstUnlockedCard) firstUnlockedCard.focus();
+  }
+
+  function selectLevel(levelIndex) {
     if (!Number.isInteger(levelIndex) || levelIndex < 0 || levelIndex >= levels.length) return;
-    if (levelSelectDialog.open) levelSelectDialog.close();
+    if (!progression.unlockedLevels[levelIndex]) {
+      showToast("Complete the previous level to unlock this expedition");
+      return;
+    }
+    if (state.mode === "playing" || state.mode === "paused") return;
+    if (levelSelectScreen.open) levelSelectScreen.close();
     startFreshExpedition(levelIndex);
-    showToast(`${levels[levelIndex]} selected · fresh expedition ready`);
+    showToast(`${levels[levelIndex]} selected · saved progress preserved`);
     emitGameSignal("level-select", { level: levelIndex + 1 });
   }
 
@@ -1652,8 +1778,10 @@
   }
 
   function startFreshExpedition(levelIndex) {
+    if (!Number.isInteger(levelIndex) || !progression.unlockedLevels[levelIndex]) return false;
     state.score = 0;
     state.levelIndex = levelIndex;
+    state.levelScoreStart = 0;
     state.lives = maximumLives;
     resetLevelAttempt(true);
     makeParticles(sceneSize().width, sceneSize().height);
@@ -1661,6 +1789,7 @@
     setMode("ready");
     updateHud();
     drawScene(performance.now());
+    return true;
   }
 
   function detectCollision(point, width, height) {
@@ -1749,7 +1878,7 @@
   function resetStartScreen() {
     startScreen.classList.remove("is-failure");
     startScreen.classList.remove("is-complete");
-    const difficulty = ["EASY", "MEDIUM", "HARD", "HARD", "VERY HARD"][state.levelIndex];
+    const difficulty = ["EASY", "MEDIUM", "MEDIUM TO HARD", "HARD", "VERY HARD"][state.levelIndex];
     startEyebrow.textContent = `LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} · ${difficulty}`;
     startTitle.textContent = levels[state.levelIndex];
     startDescription.textContent = state.levelIndex === 1
@@ -1776,7 +1905,7 @@
     playButtonLabel.textContent = `Begin Level ${state.levelIndex + 1}`;
     retryButton.hidden = true;
     retryButtonLabel.textContent = "Retry expedition";
-    levelSelectButton.hidden = true;
+    levelSelectButton.hidden = false;
     howButton.hidden = false;
   }
 
@@ -1850,6 +1979,7 @@
       retryButtonLabel.textContent = "New expedition";
     }
     retryButton.hidden = false;
+    levelSelectButton.hidden = false;
     retryButton.focus();
     updateHud();
     emitGameSignal("retry-ready");
@@ -1858,6 +1988,7 @@
   function retryGame() {
     if (state.mode === "level-complete") {
       state.levelIndex += 1;
+      state.levelScoreStart = state.score;
       resetLevelAttempt(true);
       makeParticles(sceneSize().width, sceneSize().height);
       resetStartScreen();
@@ -1972,6 +2103,7 @@
   function finishLevel(timestamp) {
     const completedLevel = levels[state.levelIndex];
     awardPoints(destinationBonus, "safe-destination");
+    const levelScore = recordLevelCompletion();
     emitGameSignal("level-complete", { level: state.levelIndex + 1, bonus: destinationBonus });
     showToast(`${completedLevel} complete · +${destinationBonus} destination bonus`);
 
@@ -1989,12 +2121,12 @@
       startScreen.classList.remove("is-hidden");
       startEyebrow.textContent = `LEVEL ${state.levelIndex + 1} COMPLETED`;
       startTitle.textContent = completedLevel;
-      startDescription.textContent = `Safe delivery · final score ${state.score.toString().padStart(4, "0")} · +${destinationBonus} destination bonus.`;
+      startDescription.textContent = `Safe delivery · level score ${levelScore.toString().padStart(4, "0")} · +${destinationBonus} destination bonus.`;
       startHint.textContent = state.levelIndex === 0 ? "NEXT: TIDAL CHALLENGE" : `NEXT: ${levels[state.levelIndex + 1].toUpperCase()}`;
       playButton.hidden = true;
       howButton.hidden = true;
       retryButton.hidden = false;
-      levelSelectButton.hidden = true;
+      levelSelectButton.hidden = false;
       retryButtonLabel.textContent = `Continue to Level ${state.levelIndex + 2}`;
       canvas.setAttribute("aria-label", `${completedLevel} complete. Final score ${state.score}. Continue to Level ${state.levelIndex + 2}.`);
       updateHud();
@@ -2239,11 +2371,10 @@
     else startGame();
   });
   retryButton.addEventListener("click", retryGame);
-  levelSelectButton.addEventListener("click", () => levelSelectDialog.showModal());
-  document.querySelector("#level-select-close").addEventListener("click", () => levelSelectDialog.close());
-  document.querySelector("#level-select-cancel").addEventListener("click", () => levelSelectDialog.close());
-  levelSelectOptions.forEach((button) => {
-    button.addEventListener("click", () => selectReplayLevel(Number(button.dataset.levelIndex)));
+  levelSelectButton.addEventListener("click", openLevelSelect);
+  levelSelectHomeButton.addEventListener("click", () => levelSelectScreen.close());
+  levelSelectCards.forEach((button) => {
+    button.addEventListener("click", () => selectLevel(Number(button.dataset.levelIndex)));
   });
   document.querySelector("#how-button").addEventListener("click", () => openDialog("guide"));
   document.querySelector("#settings-button").addEventListener("click", () => openDialog("settings"));
@@ -2282,10 +2413,14 @@
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
-  levelSelectDialog.addEventListener("click", (event) => {
-    if (event.target === levelSelectDialog) levelSelectDialog.close();
+  levelSelectScreen.addEventListener("click", (event) => {
+    if (event.target === levelSelectScreen) levelSelectScreen.close();
   });
   document.addEventListener("keydown", (event) => {
+    if (levelSelectScreen.open) {
+      if (event.key === "Escape") levelSelectScreen.close();
+      return;
+    }
     if (dialog.open) {
       if (event.key === "Escape") dialog.close();
       return;
@@ -2327,6 +2462,7 @@
   state.bestScore = loadBestScore();
   resizeCanvas();
   syncNodeControls();
+  updateLevelSelectCards();
   updateHud();
   window.requestAnimationFrame(animate);
 })();
