@@ -72,6 +72,10 @@
   let musicTimer = 0;
   let musicStep = 0;
   let ambienceNodes = null;
+  let canvasResizeObserver = null;
+  let animationFrameId = null;
+  let canvasPixelRatio = 0;
+  let canvasSize = { width: 0, height: 0 };
   let audioUnavailableWarningSent = false;
   let audioStorageWarningSent = false;
   const recentAudioEffects = new Map();
@@ -336,20 +340,30 @@
 
   function resizeCanvas() {
     const bounds = canvas.getBoundingClientRect();
+    const width = bounds.width;
+    const height = bounds.height;
+    const sizeChanged = width !== canvasSize.width || height !== canvasSize.height;
+    canvasSize = { width, height };
+    if (!width || !height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(1, Math.round(bounds.width * dpr));
-    const height = Math.max(1, Math.round(bounds.height * dpr));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+    const pixelWidth = Math.max(1, Math.round(width * dpr));
+    const pixelHeight = Math.max(1, Math.round(height * dpr));
+    const backingSizeChanged = canvas.width !== pixelWidth || canvas.height !== pixelHeight;
+    const pixelRatioChanged = dpr !== canvasPixelRatio;
+    if (!sizeChanged && !backingSizeChanged && !pixelRatioChanged) return;
+    if (backingSizeChanged) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
     }
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (backingSizeChanged || pixelRatioChanged) {
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    canvasPixelRatio = dpr;
     drawScene();
   }
 
   function sceneSize() {
-    const rect = canvas.getBoundingClientRect();
-    return { width: rect.width, height: rect.height };
+    return canvasSize;
   }
 
   function getDifficultySettings() {
@@ -1501,7 +1515,6 @@
   }
 
   function updateHud() {
-    updateLevelHud();
     pauseButton.hidden = state.mode !== "playing";
     scoreValue.textContent = state.score.toString().padStart(4, "0");
     bestScoreValue.textContent = `BEST ${state.bestScore.toString().padStart(4, "0")}`;
@@ -1660,6 +1673,7 @@
     }
     saveProgress();
     updateLevelSelectCards();
+    updateLevelHud();
     updateHud();
     emitGameSignal("level-progress-saved", {
       level: levelIndex + 1,
@@ -2057,6 +2071,7 @@
       startScreen.classList.remove("is-hidden");
       if (mode === "ready") canvas.setAttribute("aria-label", "Jungle puzzle scene. Press Play Game to begin.");
     }
+    updateLevelHud();
     updateHud();
   }
 
@@ -2655,6 +2670,7 @@
       backHomeButton.hidden = false;
       retryButtonLabel.textContent = "NEXT LEVEL";
       canvas.setAttribute("aria-label", `${completedLevel} complete. Final score ${state.score}. Continue to Level ${state.levelIndex + 2}.`);
+      updateLevelHud();
       updateHud();
       state.lastTick = timestamp;
       return;
@@ -2686,6 +2702,7 @@
     levelSelectButton.hidden = false;
     backHomeButton.hidden = false;
     canvas.setAttribute("aria-label", `FINAL LEVEL COMPLETED. All five levels complete. Final score ${state.score}.`);
+    updateLevelHud();
     updateHud();
     emitGameSignal("expedition-complete", { score: state.score, bestScore: state.bestScore });
   }
@@ -2840,13 +2857,25 @@
   }
 
   function animate(timestamp) {
+    animationFrameId = null;
     if (!state.lastFrame) state.lastFrame = timestamp;
     const delta = Math.min(timestamp - state.lastFrame, 50);
     state.lastFrame = timestamp;
     updateGame(timestamp, delta);
     updateFailureState(timestamp);
     drawScene(state.mode === "paused" ? state.pauseAnimationTime : timestamp);
-    window.requestAnimationFrame(animate);
+    startAnimationLoop();
+  }
+
+  function startAnimationLoop() {
+    if (animationFrameId !== null || document.visibilityState === "hidden") return;
+    animationFrameId = window.requestAnimationFrame(animate);
+  }
+
+  function stopAnimationLoop() {
+    if (animationFrameId === null) return;
+    window.cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
   }
 
   function isMazeDeadEndAt(x, y, width, height) {
@@ -3000,12 +3029,26 @@
   });
   document.addEventListener("keyup", (event) => state.keys.delete(event.key.toLowerCase()));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") setAudioPlayback(false);
-    else if (state.mode === "playing") setAudioPlayback(true);
+    if (document.visibilityState === "hidden") {
+      setAudioPlayback(false);
+      stopAnimationLoop();
+      return;
+    }
+    state.lastFrame = 0;
+    if (state.mode === "playing") setAudioPlayback(true);
+    startAnimationLoop();
   });
   window.addEventListener("blur", () => state.keys.clear());
-  window.addEventListener("pagehide", disposeAudio);
+  window.addEventListener("pagehide", () => {
+    stopAnimationLoop();
+    if (canvasResizeObserver) canvasResizeObserver.disconnect();
+    disposeAudio();
+  });
   window.addEventListener("resize", resizeCanvas);
+  if (typeof window.ResizeObserver === "function") {
+    canvasResizeObserver = new window.ResizeObserver(resizeCanvas);
+    canvasResizeObserver.observe(canvas);
+  }
   if (typeof reduceMotion.addEventListener === "function") {
     reduceMotion.addEventListener("change", (event) => {
       state.reducedMotion = event.matches;
@@ -3020,7 +3063,8 @@
   syncNodeControls();
   resetStartScreen();
   updateLevelSelectCards();
+  updateLevelHud();
   updateHud();
   updateAudioControls();
-  window.requestAnimationFrame(animate);
+  startAnimationLoop();
 })();
