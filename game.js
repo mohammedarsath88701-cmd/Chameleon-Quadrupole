@@ -51,7 +51,26 @@
   const nodeButtons = [...document.querySelectorAll(".node-button")];
   const selectedField = document.querySelector("#selected-field");
   const selectedFieldLabel = selectedField.querySelector(".selected-field-label");
+  const soundButton = document.querySelector("#sound-button");
+  const soundButtonIcon = soundButton.querySelector("span");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const audioPreferencesStorageKey = "chameleon-quadrupole-audio-v1";
+  const audioPreferences = {
+    masterVolume: 0.65,
+    musicVolume: 0.3,
+    effectsVolume: 0.48,
+    musicEnabled: true,
+    effectsEnabled: true,
+    muted: false
+  };
+  let audioGraph = null;
+  let backgroundAudioActive = false;
+  let musicTimer = 0;
+  let musicStep = 0;
+  let ambienceNodes = null;
+  let audioUnavailableWarningSent = false;
+  let audioStorageWarningSent = false;
+  const recentAudioEffects = new Map();
 
   const levels = [
     "Jungle Awakening",
@@ -1689,6 +1708,316 @@
     state.toastTimeout = window.setTimeout(() => toast.classList.remove("is-visible"), 1800);
   }
 
+  function loadAudioPreferences() {
+    try {
+      const saved = window.localStorage.getItem(audioPreferencesStorageKey);
+      if (saved === null) return;
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        console.warn("Saved audio preferences are invalid; using default audio settings.");
+        return;
+      }
+
+      ["masterVolume", "musicVolume", "effectsVolume"].forEach((key) => {
+        if (typeof parsed[key] === "number" && Number.isFinite(parsed[key])) {
+          audioPreferences[key] = Math.max(0, Math.min(1, parsed[key]));
+        }
+      });
+      ["musicEnabled", "effectsEnabled", "muted"].forEach((key) => {
+        if (typeof parsed[key] === "boolean") audioPreferences[key] = parsed[key];
+      });
+    } catch (error) {
+      console.warn("Unable to load saved audio preferences.", error);
+    }
+  }
+
+  function saveAudioPreferences() {
+    try {
+      window.localStorage.setItem(audioPreferencesStorageKey, JSON.stringify(audioPreferences));
+    } catch (error) {
+      if (!audioStorageWarningSent) {
+        audioStorageWarningSent = true;
+        console.warn("Unable to save audio preferences.", error);
+        showToast("Audio settings could not be saved in this browser");
+      }
+    }
+  }
+
+  function reportAudioUnavailable(error) {
+    if (error) console.warn("Web Audio could not be initialized.", error);
+    if (audioUnavailableWarningSent) return;
+    audioUnavailableWarningSent = true;
+    showToast("Web Audio is unavailable · the game remains playable without sound");
+  }
+
+  function ensureAudioGraph() {
+    if (audioGraph) return audioGraph;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (typeof AudioContextConstructor !== "function") {
+      reportAudioUnavailable();
+      return null;
+    }
+
+    try {
+      const audioContext = new AudioContextConstructor();
+      const masterGain = audioContext.createGain();
+      const musicGain = audioContext.createGain();
+      const effectsGain = audioContext.createGain();
+      musicGain.connect(masterGain);
+      effectsGain.connect(masterGain);
+      masterGain.connect(audioContext.destination);
+      audioGraph = { context: audioContext, masterGain, musicGain, effectsGain };
+      applyAudioMix();
+      return audioGraph;
+    } catch (error) {
+      reportAudioUnavailable(error);
+      return null;
+    }
+  }
+
+  function setAudioParamSmoothly(parameter, value, audioContext) {
+    const now = audioContext.currentTime;
+    parameter.cancelScheduledValues(now);
+    parameter.setTargetAtTime(value, now, 0.1);
+  }
+
+  function applyAudioMix() {
+    if (!audioGraph) return;
+    const { context: audioContext, masterGain, musicGain, effectsGain } = audioGraph;
+    const masterVolume = audioPreferences.muted ? 0 : audioPreferences.masterVolume;
+    const musicVolume = backgroundAudioActive && audioPreferences.musicEnabled
+      ? audioPreferences.musicVolume
+      : 0;
+    const effectsVolume = audioPreferences.effectsEnabled ? audioPreferences.effectsVolume : 0;
+    setAudioParamSmoothly(masterGain.gain, masterVolume, audioContext);
+    setAudioParamSmoothly(musicGain.gain, musicVolume, audioContext);
+    setAudioParamSmoothly(effectsGain.gain, effectsVolume, audioContext);
+  }
+
+  function resumeAudioContext() {
+    if (!audioGraph || audioGraph.context.state === "running" || audioGraph.context.state === "closed") return;
+    try {
+      const resumeRequest = audioGraph.context.resume();
+      if (resumeRequest && typeof resumeRequest.catch === "function") {
+        resumeRequest.catch((error) => console.warn("Web Audio could not resume.", error));
+      }
+    } catch (error) {
+      console.warn("Web Audio could not resume.", error);
+    }
+  }
+
+  function startJungleAmbience() {
+    if (!audioGraph || ambienceNodes) return;
+    const { context: audioContext, musicGain } = audioGraph;
+    const frameCount = Math.max(1, Math.floor(audioContext.sampleRate * 2));
+    const buffer = audioContext.createBuffer(1, frameCount, audioContext.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let index = 0; index < samples.length; index += 1) {
+      samples[index] = (Math.random() * 2 - 1) * 0.7;
+    }
+
+    const source = audioContext.createBufferSource();
+    const filter = audioContext.createBiquadFilter();
+    const layerGain = audioContext.createGain();
+    const sway = audioContext.createOscillator();
+    const swayDepth = audioContext.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    filter.type = "lowpass";
+    filter.frequency.value = 980;
+    filter.Q.value = 0.45;
+    layerGain.gain.value = 0.11;
+    sway.type = "sine";
+    sway.frequency.value = 0.08;
+    swayDepth.gain.value = 0.045;
+    source.connect(filter);
+    filter.connect(layerGain);
+    layerGain.connect(musicGain);
+    sway.connect(swayDepth);
+    swayDepth.connect(layerGain.gain);
+    source.start();
+    sway.start();
+    ambienceNodes = { source, sway, filter, gain: layerGain };
+  }
+
+  function stopJungleAmbience(immediate = false) {
+    if (!ambienceNodes) return;
+    const nodes = ambienceNodes;
+    ambienceNodes = null;
+    if (!immediate && audioGraph) setAudioParamSmoothly(nodes.gain.gain, 0, audioGraph.context);
+    const stopNodes = () => {
+      nodes.source.stop();
+      nodes.sway.stop();
+      nodes.source.disconnect();
+      nodes.sway.disconnect();
+      nodes.filter.disconnect();
+      nodes.gain.disconnect();
+    };
+    if (immediate) stopNodes();
+    else window.setTimeout(stopNodes, 180);
+  }
+
+  function playTone(destination, frequency, duration, waveform, volume, delay = 0, endFrequency = 0) {
+    if (!audioGraph) return;
+    const { context: audioContext } = audioGraph;
+    const oscillator = audioContext.createOscillator();
+    const envelope = audioContext.createGain();
+    const start = audioContext.currentTime + delay;
+    const end = start + duration;
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (endFrequency > 0) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, end);
+    envelope.gain.setValueAtTime(0.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + Math.min(0.025, duration * 0.25));
+    envelope.gain.exponentialRampToValueAtTime(0.0001, end);
+    oscillator.connect(envelope);
+    envelope.connect(destination);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      envelope.disconnect();
+    };
+    oscillator.start(start);
+    oscillator.stop(end + 0.025);
+  }
+
+  function playMusicStep() {
+    if (!audioGraph || !backgroundAudioActive || !audioPreferences.musicEnabled || audioPreferences.muted) return;
+    const melody = [392, 0, 523.25, 587.33, 440, 0, 659.25, 523.25, 392, 0, 587.33, 523.25, 440, 0, 392, 329.63];
+    const bass = [130.81, 146.83, 110, 164.81];
+    const note = melody[musicStep % melody.length];
+    if (note) playTone(audioGraph.musicGain, note, 0.38, "sine", 0.075);
+    if (musicStep % 4 === 0) {
+      playTone(audioGraph.musicGain, bass[Math.floor(musicStep / 4) % bass.length], 0.72, "triangle", 0.045);
+    }
+    musicStep += 1;
+  }
+
+  function syncBackgroundAudio() {
+    const shouldPlay = backgroundAudioActive
+      && audioPreferences.musicEnabled
+      && !audioPreferences.muted
+      && audioPreferences.masterVolume > 0
+      && audioPreferences.musicVolume > 0;
+    if (!shouldPlay) {
+      if (musicTimer) window.clearInterval(musicTimer);
+      musicTimer = 0;
+      stopJungleAmbience();
+      applyAudioMix();
+      return;
+    }
+
+    if (!ensureAudioGraph()) return;
+    resumeAudioContext();
+    startJungleAmbience();
+    applyAudioMix();
+    if (!musicTimer) {
+      musicStep = 0;
+      playMusicStep();
+      musicTimer = window.setInterval(playMusicStep, 620);
+    }
+  }
+
+  function setAudioPlayback(active) {
+    backgroundAudioActive = active;
+    syncBackgroundAudio();
+  }
+
+  function updateAudioControls() {
+    const isMuted = audioPreferences.muted;
+    soundButton.setAttribute("aria-pressed", String(isMuted));
+    soundButton.setAttribute("aria-label", isMuted ? "Unmute audio" : "Mute audio");
+    soundButton.title = isMuted ? "Unmute audio" : "Mute audio";
+    soundButtonIcon.textContent = isMuted ? "×" : "♫";
+
+    dialogContent.querySelectorAll("[data-audio-toggle]").forEach((button) => {
+      const preference = button.dataset.audioToggle;
+      const enabled = audioPreferences[preference];
+      button.textContent = enabled ? "ON" : "OFF";
+      button.setAttribute("aria-pressed", String(enabled));
+    });
+    dialogContent.querySelectorAll("[data-audio-volume]").forEach((slider) => {
+      const channel = slider.dataset.audioVolume;
+      const preference = `${channel}Volume`;
+      const value = Math.round(audioPreferences[preference] * 100);
+      slider.value = String(value);
+      const output = dialogContent.querySelector(`[data-audio-output="${channel}"]`);
+      if (output) output.textContent = `${value}%`;
+    });
+  }
+
+  function setAudioVolume(channel, value) {
+    const preference = `${channel}Volume`;
+    if (!Object.prototype.hasOwnProperty.call(audioPreferences, preference) || !Number.isFinite(value)) return;
+    audioPreferences[preference] = Math.max(0, Math.min(1, value));
+    if (channel === "master" || channel === "music") syncBackgroundAudio();
+    else applyAudioMix();
+    saveAudioPreferences();
+    updateAudioControls();
+  }
+
+  function toggleAudioPreference(preference) {
+    if (preference !== "musicEnabled" && preference !== "effectsEnabled") return;
+    audioPreferences[preference] = !audioPreferences[preference];
+    if (preference === "musicEnabled") syncBackgroundAudio();
+    else applyAudioMix();
+    saveAudioPreferences();
+    updateAudioControls();
+  }
+
+  function setAudioMuted(muted) {
+    audioPreferences.muted = muted;
+    syncBackgroundAudio();
+    applyAudioMix();
+    saveAudioPreferences();
+    updateAudioControls();
+  }
+
+  function playSoundEffect(name, detail) {
+    if (!audioPreferences.effectsEnabled || audioPreferences.effectsVolume <= 0 || audioPreferences.muted
+      || audioPreferences.masterVolume <= 0) return;
+    const now = performance.now();
+    const cooldown = name === "warning" ? 1400 : name === "click" ? 45 : name === "movement" ? 100 : 0;
+    const lastPlayed = recentAudioEffects.get(name);
+    if (cooldown && lastPlayed !== undefined && now - lastPlayed < cooldown) return;
+    recentAudioEffects.set(name, now);
+    if (!ensureAudioGraph()) return;
+    resumeAudioContext();
+
+    const nodeFrequency = [440, 523.25, 659.25, 783.99][detail] || 523.25;
+    const presets = {
+      click: [[740, 0.045, 0, "sine", 0.075]],
+      "level-select": [[523.25, 0.13, 0, "triangle", 0.12], [783.99, 0.17, 0.09, "sine", 0.1]],
+      node: [[nodeFrequency, 0.15, 0, "sine", 0.14]],
+      movement: [[329.63, 0.075, 0, "triangle", 0.06]],
+      tide: detail === "FLOOD"
+        ? [[587.33, 0.18, 0, "sine", 0.11], [392, 0.22, 0.13, "triangle", 0.09]]
+        : [[392, 0.18, 0, "sine", 0.11], [587.33, 0.22, 0.13, "triangle", 0.09]],
+      warning: [[740, 0.13, 0, "triangle", 0.09], [587.33, 0.17, 0.12, "sine", 0.08]],
+      collision: [[329.63, 0.18, 0, "sawtooth", 0.12], [196, 0.24, 0.11, "triangle", 0.11], [110, 0.3, 0.25, "sine", 0.1]],
+      energy: [[392, 0.13, 0, "triangle", 0.1], [261.63, 0.19, 0.12, "sine", 0.09]],
+      "level-complete": [[523.25, 0.22, 0, "sine", 0.11], [659.25, 0.24, 0.13, "triangle", 0.1], [783.99, 0.32, 0.27, "sine", 0.09]],
+      "game-over": [[392, 0.2, 0, "triangle", 0.11], [329.63, 0.22, 0.15, "triangle", 0.1], [261.63, 0.26, 0.31, "sine", 0.09], [196, 0.36, 0.5, "sine", 0.08]]
+    };
+    const tones = presets[name];
+    if (!tones) return;
+    tones.forEach(([frequency, duration, delay, waveform, volume]) => {
+      playTone(audioGraph.effectsGain, frequency, duration, waveform, volume, delay);
+    });
+  }
+
+  function disposeAudio() {
+    backgroundAudioActive = false;
+    if (musicTimer) window.clearInterval(musicTimer);
+    musicTimer = 0;
+    stopJungleAmbience(true);
+    if (audioGraph && audioGraph.context.state !== "closed") {
+      const closeRequest = audioGraph.context.close();
+      if (closeRequest && typeof closeRequest.catch === "function") {
+        closeRequest.catch((error) => console.warn("Web Audio did not close cleanly.", error));
+      }
+    }
+  }
+
   function showLevelHint() {
     let hint = getDifficultySettings().hint;
     if (state.levelIndex === 1 && state.fieldGateIndex < tidalFieldGates.length) {
@@ -1708,6 +2037,7 @@
 
   function setMode(mode) {
     state.mode = mode;
+    setAudioPlayback(mode === "playing");
     if (mode === "playing") {
       startScreen.classList.add("is-hidden");
       canvas.setAttribute("aria-label", state.levelIndex === 4
@@ -1756,6 +2086,7 @@
     if (state.mode === "playing" || state.mode === "paused") return;
     if (levelSelectScreen.open) levelSelectScreen.close();
     startFreshExpedition(levelIndex);
+    playSoundEffect("level-select");
     showToast(`${levels[levelIndex]} selected · saved progress preserved`);
     emitGameSignal("level-select", { level: levelIndex + 1 });
   }
@@ -1782,6 +2113,7 @@
     }
     state.selectedNode = state.selectedNode === index ? -1 : index;
     syncNodeControls();
+    playSoundEffect("node", index);
     showToast(state.selectedNode < 0 ? "Pigment field released" : `${nodes[index].name} field · ${state.tide.toLowerCase()} current`);
     emitGameSignal("field-change", { node: state.selectedNode < 0 ? null : nodes[state.selectedNode].name });
     drawScene(performance.now());
@@ -1793,15 +2125,43 @@
       dialogEyebrow.textContent = "EXPEDITION OPTIONS";
       dialogTitle.textContent = "Settings";
       dialogContent.innerHTML = `
+        <div class="audio-settings" aria-label="Audio settings">
+          <div class="setting-row">
+            <div><strong>Original music + jungle ambience</strong><span>Soft synthesized score and filtered canopy sounds</span></div>
+            <button class="toggle-button" data-audio-toggle="musicEnabled" type="button" aria-pressed="${audioPreferences.musicEnabled}">${audioPreferences.musicEnabled ? "ON" : "OFF"}</button>
+          </div>
+          <label class="audio-volume-row">
+            <span class="audio-volume-heading"><strong>Master volume</strong><output data-audio-output="master">${Math.round(audioPreferences.masterVolume * 100)}%</output></span>
+            <input type="range" min="0" max="100" step="1" value="${Math.round(audioPreferences.masterVolume * 100)}" data-audio-volume="master" aria-label="Master volume">
+          </label>
+          <label class="audio-volume-row">
+            <span class="audio-volume-heading"><strong>Music and ambience</strong><output data-audio-output="music">${Math.round(audioPreferences.musicVolume * 100)}%</output></span>
+            <input type="range" min="0" max="100" step="1" value="${Math.round(audioPreferences.musicVolume * 100)}" data-audio-volume="music" aria-label="Music and jungle ambience volume">
+          </label>
+          <div class="setting-row">
+            <div><strong>Sound effects</strong><span>Controls, currents, hazards, and deliveries</span></div>
+            <button class="toggle-button" data-audio-toggle="effectsEnabled" type="button" aria-pressed="${audioPreferences.effectsEnabled}">${audioPreferences.effectsEnabled ? "ON" : "OFF"}</button>
+          </div>
+          <label class="audio-volume-row">
+            <span class="audio-volume-heading"><strong>Sound effects volume</strong><output data-audio-output="effects">${Math.round(audioPreferences.effectsVolume * 100)}%</output></span>
+            <input type="range" min="0" max="100" step="1" value="${Math.round(audioPreferences.effectsVolume * 100)}" data-audio-volume="effects" aria-label="Sound effects volume">
+          </label>
+          <p class="audio-settings-note">Settings are saved automatically. Browser audio starts after your first interaction.</p>
+        </div>
         <div class="setting-row">
           <div><strong>Reduced motion</strong><span>Soften ambient animation</span></div>
           <button class="toggle-button" id="motion-toggle" type="button" aria-pressed="${state.reducedMotion}">${state.reducedMotion ? "ON" : "OFF"}</button>
-        </div>
-        <div class="setting-row">
-          <div><strong>Ambient sound</strong><span>Sound is not included in this preview</span></div>
-          <span>OFF</span>
         </div>`;
-      dialogAction.innerHTML = 'Save settings <span class="button-arrow" aria-hidden="true">→</span>';
+      dialogAction.innerHTML = 'Done <span class="button-arrow" aria-hidden="true">→</span>';
+      dialogContent.querySelectorAll("[data-audio-toggle]").forEach((button) => {
+        button.addEventListener("click", () => toggleAudioPreference(button.dataset.audioToggle));
+      });
+      dialogContent.querySelectorAll("[data-audio-volume]").forEach((slider) => {
+        slider.addEventListener("input", () => {
+          setAudioVolume(slider.dataset.audioVolume, Number(slider.value) / 100);
+        });
+      });
+      updateAudioControls();
       dialogContent.querySelector("#motion-toggle").addEventListener("click", (event) => {
         state.reducedMotion = !state.reducedMotion;
         const button = event.currentTarget;
@@ -1818,6 +2178,7 @@
         <ul>
           <li>Use <kbd>W</kbd>/<kbd>D</kbd> or <kbd>↑</kbd>/<kbd>→</kbd> to advance and <kbd>A</kbd>/<kbd>S</kbd> or <kbd>←</kbd>/<kbd>↓</kbd> to reverse along the tube. Click a tube point to guide the ion there.</li>
           <li>Press <kbd>1</kbd>–<kbd>4</kbd> or click a node to shift its pigment field.</li>
+          <li>Adjust master, music, and effects volume in Settings; use the sound icon to mute all audio.</li>
           <li>Earn points for each 10% of new route progress, a level-scaled safe-delivery bonus, and extra points for lives remaining. Your best score is saved in this browser.</li>
           <li>Node energy drains while selected and recharges while released; the rates are tuned to each level.</li>
           <li>Watch the predator indicator. Reverse or tune a node when an active eye guards the route.</li>
@@ -1960,6 +2321,7 @@
     if (nextStatus === state.dangerStatus) return;
     state.dangerStatus = nextStatus;
     if (nextStatus === "WARNING") {
+      playSoundEffect("warning");
       showToast(nearestIsMovingObstacle
         ? `${nearestName} crossing the route`
         : `Predator nearby · ${nearestName.replace(" eye", "")} eye ahead`);
@@ -2017,6 +2379,8 @@
       timeout: "Time ran out"
     };
     state.mode = "failed";
+    setAudioPlayback(false);
+    if (collision.type !== "timeout") playSoundEffect("collision");
     state.dangerStatus = collision.type === "timeout" ? "SAFE" : "COLLISION";
     state.lives = Math.max(0, state.lives - 1);
     state.failureReason = collision.type === "timeout" ? "TIME UP" : "COLLISION";
@@ -2061,6 +2425,7 @@
       startDescription.textContent = "No lives remain. Start a new expedition to try again.";
       startHint.textContent = "START A NEW EXPEDITION";
       retryButtonLabel.textContent = "New expedition";
+      playSoundEffect("game-over");
     }
     retryButton.hidden = false;
     levelSelectButton.hidden = false;
@@ -2133,6 +2498,7 @@
       state.tide = state.tide === "EBB" ? "FLOOD" : "EBB";
       state.tideTimeRemaining += getTideDuration();
       state.tideWarningSecond = 0;
+      playSoundEffect("tide", state.tide);
       showToast(`${state.tide} current · direction reversed`);
       emitGameSignal("tide-change", { tide: state.tide });
     }
@@ -2149,6 +2515,7 @@
       if (state.energy === 0) {
         state.selectedNode = -1;
         syncNodeControls();
+        playSoundEffect("energy");
         showToast("Field energy depleted · controls recharging");
         emitGameSignal("energy-depleted");
       }
@@ -2193,6 +2560,8 @@
     awardPoints(destinationBonus + livesBonus, "safe-destination");
     const levelScore = recordLevelCompletion();
     emitGameSignal("level-complete", { level: state.levelIndex + 1, bonus: destinationBonus, livesBonus });
+    setAudioPlayback(false);
+    playSoundEffect("level-complete");
     showToast(`${completedLevel} complete · +${destinationBonus + livesBonus} delivery bonus`);
 
     if (state.levelIndex < levels.length - 1) {
@@ -2445,6 +2814,7 @@
     state.ionTarget = nearestPathProgress(x, y, bounds.width, bounds.height);
     state.ionVelocity = 0;
     state.keys.clear();
+    playSoundEffect("movement");
     state.movementFeedbackUntil = performance.now() + 1200;
     if (announce) showToast("Path selected · ion following the tube");
     drawScene(performance.now());
@@ -2472,10 +2842,15 @@
   document.querySelector("#dialog-close").addEventListener("click", () => dialog.close());
   dialogAction.addEventListener("click", () => dialog.close());
   document.querySelector("#reset-button").addEventListener("click", resetGame);
-  document.querySelector("#sound-button").addEventListener("click", (event) => {
-    const button = event.currentTarget;
-    button.setAttribute("aria-pressed", "false");
-    showToast("Ambient audio is not included in this preview");
+  soundButton.addEventListener("click", () => {
+    const muted = !audioPreferences.muted;
+    setAudioMuted(muted);
+    showToast(muted ? "Audio muted" : "Audio restored");
+  });
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    const button = target && typeof target.closest === "function" ? target.closest("button") : null;
+    if (button) playSoundEffect("click");
   });
   nodeButtons.forEach((button, index) => button.addEventListener("click", () => activateNode(index)));
   canvas.addEventListener("pointerdown", (event) => {
@@ -2525,6 +2900,7 @@
     if (movementKeys.has(key)) {
       event.preventDefault();
       if (state.mode === "paused") return;
+      if (!event.repeat) playSoundEffect("movement");
       if (state.mode === "ready") startGame();
       state.keys.add(key);
       state.ionTarget = null;
@@ -2542,7 +2918,12 @@
     }
   });
   document.addEventListener("keyup", (event) => state.keys.delete(event.key.toLowerCase()));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") setAudioPlayback(false);
+    else if (state.mode === "playing") setAudioPlayback(true);
+  });
   window.addEventListener("blur", () => state.keys.clear());
+  window.addEventListener("pagehide", disposeAudio);
   window.addEventListener("resize", resizeCanvas);
   if (typeof reduceMotion.addEventListener === "function") {
     reduceMotion.addEventListener("change", (event) => {
@@ -2552,11 +2933,13 @@
     });
   }
 
+  loadAudioPreferences();
   state.bestScore = loadBestScore();
   resizeCanvas();
   syncNodeControls();
   resetStartScreen();
   updateLevelSelectCards();
   updateHud();
+  updateAudioControls();
   window.requestAnimationFrame(animate);
 })();
