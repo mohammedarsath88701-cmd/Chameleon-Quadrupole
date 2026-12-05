@@ -997,6 +997,61 @@ kbd {
   margin-top: 12px;
 }
 
+.level-select-intro {
+  margin: 0 0 16px;
+  color: #afc4b4;
+  font-size: 12px;
+}
+
+.level-select-list {
+  display: grid;
+  gap: 7px;
+}
+
+.level-select-option {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 12px;
+  color: #d7e9db;
+  border: 1px solid rgba(154, 233, 174, 0.13);
+  border-radius: 9px;
+  background: rgba(136, 205, 157, 0.045);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.level-select-option:hover,
+.level-select-option:focus-visible {
+  border-color: rgba(154, 233, 174, 0.42);
+  background: rgba(136, 205, 157, 0.1);
+  transform: translateX(2px);
+}
+
+.level-select-number {
+  color: #8de5ae;
+  font: 11px "DM Mono", monospace;
+}
+
+.level-select-copy {
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.level-select-copy small {
+  color: #879d8d;
+  font: 8px "DM Mono", monospace;
+  letter-spacing: 0.08em;
+}
+
+.level-select-cancel {
+  margin-top: 10px;
+}
+
 .setting-row {
   display: flex;
   justify-content: space-between;

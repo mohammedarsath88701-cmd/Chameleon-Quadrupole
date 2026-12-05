@@ -6,6 +6,7 @@
   const startScreen = document.querySelector("#start-screen");
   const playButton = document.querySelector("#play-button");
   const retryButton = document.querySelector("#retry-button");
+  const levelSelectButton = document.querySelector("#level-select-button");
   const howButton = document.querySelector("#how-button");
   const playButtonLabel = playButton.querySelector("span");
   const startEyebrow = startScreen.querySelector(".start-card .eyebrow");
@@ -43,6 +44,8 @@
   const dialogTitle = document.querySelector("#dialog-title");
   const dialogContent = document.querySelector("#dialog-content");
   const dialogAction = document.querySelector("#dialog-action");
+  const levelSelectDialog = document.querySelector("#level-select-dialog");
+  const levelSelectOptions = [...document.querySelectorAll(".level-select-option")];
   const nodeButtons = [...document.querySelectorAll(".node-button")];
   const selectedField = document.querySelector("#selected-field");
   const selectedFieldLabel = selectedField.querySelector(".selected-field-label");
@@ -56,10 +59,10 @@
     "Quadrupole Master"
   ];
   const colors = ["#ff5f78", "#63b5ff", "#63e398", "#bd83ff"];
-  const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff", "#50dbe1", "#f080c0", "#ffcb68", "#70edbd", "#d18bff"];
+  const tubeColors = ["#63e398", "#66e4ee", "#63b5ff", "#bd83ff", "#50dbe1", "#f080c0", "#ffcb68", "#70edbd", "#d18bff", "#fff18a"];
   const nodeAccelerations = [0.052, 0.068, 0.082, 0.06];
   const tideDuration = 10000;
-  const levelTideDurations = [18000, 6500, 10000, 8500];
+  const levelTideDurations = [18000, 6500, 10000, 8500, 7000];
   const levelDuration = 90;
   const maximumLives = 3;
   const maximumEnergy = 100;
@@ -101,11 +104,28 @@
     { progress: 0.56, amplitude: 0.032, speed: 0.9, phase: 2.8, color: "#5fe8dc", name: "Cyan prism" },
     { progress: 0.77, amplitude: 0.026, speed: 1.25, phase: 4.5, color: "#c27bff", name: "Violet prism" }
   ];
+  const masterPredatorPatterns = [
+    { cycle: 7.2, activeFor: 3.4, phase: 1.3, fade: 0.45 },
+    { cycle: 8.1, activeFor: 3.8, phase: 5.2, fade: 0.55 },
+    { cycle: 7.7, activeFor: 3.1, phase: 3.7, fade: 0.45 }
+  ];
+  const masterObstacles = [
+    { progress: 0.25, amplitude: 0.026, speed: 1.25, phase: 0.8, color: "#ff77b7", name: "Rose warden" },
+    { progress: 0.46, amplitude: 0.03, speed: 1.05, phase: 2.1, color: "#69f1e0", name: "Tidal warden" },
+    { progress: 0.68, amplitude: 0.028, speed: 1.35, phase: 4.4, color: "#b28aff", name: "Violet warden" },
+    { progress: 0.9, amplitude: 0.02, speed: 0.95, phase: 5.1, color: "#ffe17d", name: "Solar warden" }
+  ];
   const mazeGates = [
     { progress: 0.13, node: 0, branch: -1 },
     { progress: 0.37, node: 1, branch: 1 },
     { progress: 0.62, node: 2, branch: -1 },
     { progress: 0.87, node: 3, branch: 1 }
+  ];
+  const masterGates = [
+    { progress: 0.12, node: 0, branch: -1, tide: "EBB", bonus: 40 },
+    { progress: 0.34, node: 1, branch: 1, tide: "FLOOD", bonus: 50 },
+    { progress: 0.58, node: 2, branch: -1, tide: "EBB", bonus: 60 },
+    { progress: 0.82, node: 3, branch: 1, tide: "FLOOD", bonus: 80 }
   ];
   const particles = [];
   const state = {
@@ -142,6 +162,10 @@
     mazeGateIndex: 0,
     mazeWrongPath: false,
     mazeGateFlashAt: 0,
+    masterGateIndex: 0,
+    masterGateLocked: false,
+    masterGateLockReason: "",
+    masterGateFlashAt: 0,
     tide: "EBB",
     tideTimeRemaining: levelTideDurations[0],
     tideWarningSecond: 0,
@@ -184,6 +208,18 @@
       { start: [0.7, 0.72], control1: [0.77, 0.68], control2: [0.75, 0.28], end: [0.82, 0.31] },
       { start: [0.82, 0.31], control1: [0.88, 0.36], control2: [0.87, 0.65], end: [0.92, 0.61] },
       { start: [0.92, 0.61], control1: [0.96, 0.57], control2: [0.9, 0.3], end: [0.95, 0.4] }
+    ],
+    [
+      { start: [0.06, 0.57], control1: [0.11, 0.28], control2: [0.18, 0.22], end: [0.24, 0.39] },
+      { start: [0.24, 0.39], control1: [0.3, 0.55], control2: [0.29, 0.2], end: [0.36, 0.28] },
+      { start: [0.36, 0.28], control1: [0.42, 0.34], control2: [0.39, 0.71], end: [0.47, 0.67] },
+      { start: [0.47, 0.67], control1: [0.54, 0.63], control2: [0.51, 0.31], end: [0.58, 0.36] },
+      { start: [0.58, 0.36], control1: [0.64, 0.41], control2: [0.61, 0.82], end: [0.69, 0.76] },
+      { start: [0.69, 0.76], control1: [0.76, 0.7], control2: [0.73, 0.2], end: [0.8, 0.25] },
+      { start: [0.8, 0.25], control1: [0.87, 0.3], control2: [0.83, 0.69], end: [0.9, 0.65] },
+      { start: [0.9, 0.65], control1: [0.97, 0.62], control2: [0.89, 0.26], end: [0.96, 0.34] },
+      { start: [0.96, 0.34], control1: [0.98, 0.39], control2: [0.95, 0.49], end: [0.94, 0.52] },
+      { start: [0.94, 0.52], control1: [0.91, 0.58], control2: [0.97, 0.75], end: [0.95, 0.42] }
     ]
   ];
 
@@ -223,7 +259,8 @@
     const hues = state.levelIndex === 1 ? [174, 190, 204, 218]
       : state.levelIndex === 2 ? [158, 177, 285, 326, 48]
         : state.levelIndex === 3 ? [174, 191, 215, 260, 292, 326, 48]
-        : [150, 174, 278, 44];
+          : state.levelIndex === 4 ? [160, 183, 205, 230, 268, 294, 324, 45]
+            : [150, 174, 278, 44];
     particles.length = 0;
     for (let index = 0; index < count; index += 1) {
       particles.push({
@@ -299,15 +336,16 @@
     const tidalLevel = state.levelIndex === 1;
     const forestLevel = state.levelIndex === 2;
     const mazeLevel = state.levelIndex === 3;
-    gradient.addColorStop(0, mazeLevel ? "#241343" : forestLevel ? "#17162e" : tidalLevel ? "#082a34" : "#0b3523");
-    gradient.addColorStop(0.52, mazeLevel ? "#123c52" : forestLevel ? "#123d39" : tidalLevel ? "#0d3a48" : "#103a2a");
-    gradient.addColorStop(1, mazeLevel ? "#421b4a" : forestLevel ? "#301a3d" : tidalLevel ? "#101d37" : "#071f1b");
+    const masterLevel = state.levelIndex === 4;
+    gradient.addColorStop(0, masterLevel ? "#1c1646" : mazeLevel ? "#241343" : forestLevel ? "#17162e" : tidalLevel ? "#082a34" : "#0b3523");
+    gradient.addColorStop(0.52, masterLevel ? "#124b58" : mazeLevel ? "#123c52" : forestLevel ? "#123d39" : tidalLevel ? "#0d3a48" : "#103a2a");
+    gradient.addColorStop(1, masterLevel ? "#51214e" : mazeLevel ? "#421b4a" : forestLevel ? "#301a3d" : tidalLevel ? "#101d37" : "#071f1b");
     context.fillStyle = gradient;
     context.fillRect(0, 0, width, height);
 
     const glow = context.createRadialGradient(width * 0.51, height * 0.48, 8, width * 0.51, height * 0.48, width * 0.65);
-    glow.addColorStop(0, mazeLevel ? "rgba(104, 193, 255, 0.2)" : forestLevel ? "rgba(159, 81, 185, 0.2)" : tidalLevel ? "rgba(43, 175, 190, 0.24)" : "rgba(60, 147, 91, 0.28)");
-    glow.addColorStop(1, mazeLevel ? "rgba(24, 13, 43, 0)" : forestLevel ? "rgba(21, 15, 36, 0)" : tidalLevel ? "rgba(8, 24, 42, 0)" : "rgba(7, 25, 20, 0)");
+    glow.addColorStop(0, masterLevel ? "rgba(130, 243, 222, 0.22)" : mazeLevel ? "rgba(104, 193, 255, 0.2)" : forestLevel ? "rgba(159, 81, 185, 0.2)" : tidalLevel ? "rgba(43, 175, 190, 0.24)" : "rgba(60, 147, 91, 0.28)");
+    glow.addColorStop(1, masterLevel ? "rgba(24, 13, 43, 0)" : mazeLevel ? "rgba(24, 13, 43, 0)" : forestLevel ? "rgba(21, 15, 36, 0)" : tidalLevel ? "rgba(8, 24, 42, 0)" : "rgba(7, 25, 20, 0)");
     context.fillStyle = glow;
     context.fillRect(0, 0, width, height);
     if (tidalLevel) drawWaterRipples(width, height, time);
@@ -333,7 +371,7 @@
     }
     context.restore();
 
-    if (forestLevel || mazeLevel) drawForestCanopy(width, height, time);
+    if (forestLevel || mazeLevel || masterLevel) drawForestCanopy(width, height, time);
 
     const random = seededRandom(11);
     context.save();
@@ -342,11 +380,13 @@
       const y = random() * height;
       const radius = 30 + random() * 95;
       const plantGlow = context.createRadialGradient(x, y, 0, x, y, radius);
-      plantGlow.addColorStop(0, mazeLevel
+      plantGlow.addColorStop(0, masterLevel
+        ? index % 4 === 0 ? "rgba(116, 255, 220, 0.17)" : index % 4 === 1 ? "rgba(224, 120, 255, 0.16)" : index % 4 === 2 ? "rgba(255, 144, 186, 0.14)" : "rgba(255, 227, 119, 0.14)"
+        : mazeLevel
         ? index % 3 === 0 ? "rgba(77, 227, 234, 0.15)" : index % 3 === 1 ? "rgba(201, 89, 246, 0.14)" : "rgba(255, 140, 171, 0.12)"
         : forestLevel ? index % 2 ? "rgba(89, 242, 194, 0.13)" : "rgba(211, 92, 226, 0.11)"
           : index % 2 ? "rgba(46, 156, 92, 0.12)" : "rgba(103, 105, 191, 0.09)");
-      plantGlow.addColorStop(1, forestLevel || mazeLevel ? "rgba(36, 47, 59, 0)" : "rgba(40, 100, 70, 0)");
+      plantGlow.addColorStop(1, forestLevel || mazeLevel || masterLevel ? "rgba(36, 47, 59, 0)" : "rgba(40, 100, 70, 0)");
       context.fillStyle = plantGlow;
       context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
@@ -370,12 +410,14 @@
   function drawForestCanopy(width, height, time) {
     const random = seededRandom(713);
     const mazeLevel = state.levelIndex === 3;
-    const vineColors = mazeLevel
-      ? ["#5fe9e0", "#d17aff", "#ff87ad", "#84a6ff", "#e7d878"]
-      : ["#54d4a0", "#b66ad2", "#db7eab", "#74c8d8"];
+    const masterLevel = state.levelIndex === 4;
+    const vineColors = masterLevel
+      ? ["#65f2df", "#e084ff", "#ff8dbb", "#99b3ff", "#ffe587", "#86f0a8"]
+      : mazeLevel ? ["#5fe9e0", "#d17aff", "#ff87ad", "#84a6ff", "#e7d878"]
+        : ["#54d4a0", "#b66ad2", "#db7eab", "#74c8d8"];
     context.save();
     context.lineCap = "round";
-    for (let index = 0; index < (mazeLevel ? 22 : 17); index += 1) {
+    for (let index = 0; index < (masterLevel ? 30 : mazeLevel ? 22 : 17); index += 1) {
       const x = random() * width;
       const length = height * (0.18 + random() * 0.34);
       const sway = state.reducedMotion ? 0 : Math.sin(time * 0.0005 + index) * 13;
@@ -439,7 +481,17 @@
     const tidalLevel = state.levelIndex === 1;
     const forestLevel = state.levelIndex === 2;
     const mazeLevel = state.levelIndex === 3;
-    const plants = mazeLevel ? [
+    const masterLevel = state.levelIndex === 4;
+    const plants = masterLevel ? [
+      { x: width * 0.04, y: height * 0.88, color: "#65f2df", scale: 1.18 },
+      { x: width * 0.96, y: height * 0.87, color: "#e084ff", scale: 1.08 },
+      { x: width * 0.85, y: height * 0.12, color: "#ff8dbb", scale: 0.78 },
+      { x: width * 0.14, y: height * 0.13, color: "#99b3ff", scale: 0.7 },
+      { x: width * 0.49, y: height * 0.92, color: "#ffe587", scale: 0.74 },
+      { x: width * 0.72, y: height * 0.1, color: "#86f0a8", scale: 0.62 },
+      { x: width * 0.3, y: height * 0.9, color: "#ff9ed4", scale: 0.62 },
+      { x: width * 0.63, y: height * 0.9, color: "#a6f5ff", scale: 0.58 }
+    ] : mazeLevel ? [
       { x: width * 0.045, y: height * 0.88, color: "#5fe9e0", scale: 1.1 },
       { x: width * 0.95, y: height * 0.86, color: "#db83ff", scale: 1 },
       { x: width * 0.84, y: height * 0.13, color: "#ff87ad", scale: 0.72 },
@@ -680,14 +732,15 @@
       const pattern = patterns[index] || patterns[0];
       return (state.elapsed + pattern.phase) % pattern.cycle < pattern.activeFor;
     }
-    if (state.levelIndex === 2 || state.levelIndex === 3) return getPredatorIntensity(eye) >= 0.72;
+    if (state.levelIndex >= 2 && state.levelIndex <= 4) return getPredatorIntensity(eye) >= 0.72;
     return (state.elapsed + eye.phase) % eye.cycle < eye.activeFor;
   }
 
   function getPredatorIntensity(eye) {
-    if (state.levelIndex !== 2 && state.levelIndex !== 3) return isPredatorActive(eye) ? 1 : 0;
+    if (state.levelIndex < 2 || state.levelIndex > 4) return isPredatorActive(eye) ? 1 : 0;
     const index = predators.indexOf(eye);
-    const patterns = state.levelIndex === 2 ? forestPredatorPatterns : mazePredatorPatterns;
+    const patterns = state.levelIndex === 2 ? forestPredatorPatterns
+      : state.levelIndex === 3 ? mazePredatorPatterns : masterPredatorPatterns;
     const pattern = patterns[index] || patterns[0];
     const phase = (state.elapsed + pattern.phase) % pattern.cycle;
     if (phase >= pattern.activeFor) return 0;
@@ -706,7 +759,7 @@
     predators.forEach((eye) => {
       const intensity = getPredatorIntensity(eye);
       const active = intensity > 0.02;
-      const phasedLevel = state.levelIndex === 2 || state.levelIndex === 3;
+      const phasedLevel = state.levelIndex >= 2 && state.levelIndex <= 4;
       const start = Math.max(0, eye.progress - 0.045);
       const end = Math.min(1, eye.progress + 0.045);
       context.save();
@@ -736,8 +789,9 @@
   }
 
   function drawMovingObstacles(width, height, time) {
-    if (state.levelIndex !== 2 && state.levelIndex !== 3) return;
-    const obstacles = state.levelIndex === 2 ? forestObstacles : mazeObstacles;
+    if (state.levelIndex < 2 || state.levelIndex > 4) return;
+    const obstacles = state.levelIndex === 2 ? forestObstacles
+      : state.levelIndex === 3 ? mazeObstacles : masterObstacles;
     obstacles.forEach((obstacle, index) => {
       const progress = movingObstacleProgress(obstacle);
       const point = pointOnPath(progress, width, height);
@@ -793,7 +847,7 @@
     const y = point.y;
     const intensity = getPredatorIntensity(eye);
     const active = intensity >= 0.72;
-    const phasedLevel = state.levelIndex === 2 || state.levelIndex === 3;
+    const phasedLevel = state.levelIndex >= 2 && state.levelIndex <= 4;
     const color = intensity > 0.15 ? eye.color : "#718d79";
     const blinkPhase = (time * 0.00072 + index * 0.41) % 4.6;
     const blinkWave = state.reducedMotion ? 0 : Math.max(0, 1 - Math.abs(blinkPhase - 4.2) / 0.28);
@@ -959,8 +1013,13 @@
   }
 
   function drawMazeBranches(width, height, time) {
-    if (state.levelIndex !== 3) return;
-    mazeGates.forEach((gate, index) => {
+    const masterLevel = state.levelIndex === 4;
+    if (state.levelIndex !== 3 && !masterLevel) return;
+    const gates = masterLevel ? masterGates : mazeGates;
+    const gateIndex = masterLevel ? state.masterGateIndex : state.mazeGateIndex;
+    const gateLocked = masterLevel ? state.masterGateLocked : state.mazeWrongPath;
+    const gateFlashAt = masterLevel ? state.masterGateFlashAt : state.mazeGateFlashAt;
+    gates.forEach((gate, index) => {
       const start = pointOnPath(gate.progress, width, height);
       const endX = Math.min(width * 0.94, start.x + width * 0.105);
       const endY = Math.max(height * 0.1, Math.min(height * 0.9, start.y + gate.branch * height * 0.2));
@@ -1004,10 +1063,9 @@
       context.fillText("DEAD END", endX, endY + (gate.branch < 0 ? -13 : 17));
 
       const pulse = state.reducedMotion ? 0 : Math.sin(time * 0.005 + index) * 2;
-      const active = index === state.mazeGateIndex;
-      const cleared = index < state.mazeGateIndex;
-      const justOpened = cleared && index === state.mazeGateIndex - 1
-        && time - state.mazeGateFlashAt < 700;
+      const active = index === gateIndex;
+      const cleared = index < gateIndex;
+      const justOpened = cleared && index === gateIndex - 1 && time - gateFlashAt < 700;
       const gatePoint = pointOnPath(gate.progress, width, height);
       const before = pointOnPath(Math.max(0, gate.progress - 0.004), width, height);
       const after = pointOnPath(Math.min(0.99999, gate.progress + 0.004), width, height);
@@ -1036,21 +1094,29 @@
       context.font = "600 7px 'DM Mono', monospace";
       context.textAlign = "center";
       context.fillStyle = cleared ? "#c9ffe0" : color;
-      context.fillText(cleared ? "OPEN" : `${nodes[gate.node].name.toUpperCase()} GATE`, 0, -19);
-      if (active && state.selectedNode === gate.node) {
+      context.fillText(cleared ? "OPEN" : masterLevel
+        ? `${nodes[gate.node].name.toUpperCase()} · ${gate.tide}`
+        : `${nodes[gate.node].name.toUpperCase()} GATE`, 0, -19);
+      if (active && state.selectedNode === gate.node && (!masterLevel || state.tide === gate.tide)) {
         context.globalAlpha = 0.92;
         context.fillStyle = "#efffda";
-        context.fillText("FIELD ALIGNED", 0, 22);
+        context.fillText(masterLevel ? "NODE + TIDE ALIGNED" : "FIELD ALIGNED", 0, 22);
+      } else if (masterLevel && active && state.selectedNode === gate.node) {
+        context.globalAlpha = 0.92;
+        context.fillStyle = "#ffe493";
+        context.fillText(`WAIT FOR ${gate.tide}`, 0, 22);
       }
-      if (active && state.mazeWrongPath) {
+      if (active && gateLocked) {
         context.globalAlpha = 1;
         context.fillStyle = "#ff8296";
-        context.fillText(`USE ${nodes[gate.node].name.toUpperCase()}`, 0, 31);
+        context.fillText(masterLevel
+          ? state.masterGateLockReason === "tide" ? `WAIT FOR ${gate.tide}` : `USE ${nodes[gate.node].name.toUpperCase()}`
+          : `USE ${nodes[gate.node].name.toUpperCase()}`, 0, 31);
       }
       context.restore();
 
       if (justOpened) {
-        const progress = (time - state.mazeGateFlashAt) / 700;
+        const progress = (time - gateFlashAt) / 700;
         context.save();
         context.globalAlpha = 1 - progress;
         context.strokeStyle = color;
@@ -1297,6 +1363,7 @@
     sceneSector.textContent = state.levelIndex === 1 ? "02-T"
       : state.levelIndex === 2 ? "03-P"
         : state.levelIndex === 3 ? "04-M"
+          : state.levelIndex === 4 ? "05-Q"
           : `${(state.levelIndex + 1).toString().padStart(2, "0")}-A`;
     levelHint.innerHTML = state.levelIndex === 1
       ? '<span aria-hidden="true">✧</span> Tidal gates require matching fields · watch the faster current'
@@ -1304,6 +1371,8 @@
         ? '<span aria-hidden="true">✧</span> Tune fields with 1–4 · reverse and time your passage past thorn pods'
         : state.levelIndex === 3
           ? '<span aria-hidden="true">✧</span> Match the glowing gate with 1–4 · avoid the red dead ends'
+            : state.levelIndex === 4
+              ? '<span aria-hidden="true">✧</span> Align each colour gate and tide · earn bonus points by passing safely'
           : '<span aria-hidden="true">✧</span> Click the tube or steer · switch colour fields with 1–4';
     levelItems.forEach((item, index) => {
       const completed = index < state.levelIndex || (["level-complete", "completed"].includes(state.mode) && index === state.levelIndex);
@@ -1336,8 +1405,9 @@
     tideArrow.textContent = state.tide === "EBB" ? "→" : "←";
     tideCountdownValue.textContent = formatTime(Math.ceil(Math.max(0, state.tideTimeRemaining) / 1000));
     tideCard.classList.toggle("is-warning", state.tideTimeRemaining <= 3000);
-    dangerValue.textContent = state.mazeWrongPath ? "WRONG PATH" : state.dangerStatus;
-    predatorCard.classList.toggle("is-warning", state.dangerStatus === "WARNING" || state.mazeWrongPath);
+    dangerValue.textContent = state.mazeWrongPath ? "WRONG PATH"
+      : state.masterGateLocked ? "GATE LOCKED" : state.dangerStatus;
+    predatorCard.classList.toggle("is-warning", state.dangerStatus === "WARNING" || state.mazeWrongPath || state.masterGateLocked);
     predatorCard.classList.toggle("is-danger", state.dangerStatus === "COLLISION");
     predatorCard.classList.toggle("is-try-again", state.dangerStatus === "TRY AGAIN");
     const status = {
@@ -1348,12 +1418,19 @@
       "level-complete": "Level complete · continue when ready",
       completed: "Expedition complete"
     };
+    const activeMasterGate = state.mode === "playing" && state.levelIndex === 4 && state.masterGateLocked
+      ? masterGates[state.masterGateIndex]
+      : null;
     statusValue.textContent = state.mode === "playing" && state.mazeWrongPath
       ? `Wrong path · match ${nodes[mazeGates[state.mazeGateIndex].node].name} field`
-      : state.mode === "playing" && state.dangerStatus !== "WARNING"
-        && performance.now() < state.movementFeedbackUntil
-        ? "Ion responding"
-        : status[state.mode];
+      : activeMasterGate
+        ? state.masterGateLockReason === "tide"
+          ? `Gate locked · wait for ${activeMasterGate.tide}`
+          : `Gate locked · match ${nodes[activeMasterGate.node].name} field`
+        : state.mode === "playing" && state.dangerStatus !== "WARNING"
+          && performance.now() < state.movementFeedbackUntil
+          ? "Ion responding"
+          : status[state.mode];
   }
 
   function loadBestScore() {
@@ -1423,8 +1500,10 @@
     state.mode = mode;
     if (mode === "playing") {
       startScreen.classList.add("is-hidden");
-      canvas.setAttribute("aria-label", state.levelIndex === 3
-        ? "Chromatic Maze with four colour gates and red dead ends. Use W or D to advance, A or S to reverse, and 1 through 4 to match each gate."
+      canvas.setAttribute("aria-label", state.levelIndex === 4
+        ? "Quadrupole Master, the final level. Match all four colour gates to their tide phases and avoid predator eyes and moving wardens."
+        : state.levelIndex === 3
+          ? "Chromatic Maze with four colour gates and red dead ends. Use W or D to advance, A or S to reverse, and 1 through 4 to match each gate."
         : "Jungle puzzle scene with a winding energy tube and timed predator eyes. Use W or D and the up or right arrows to advance; use A or S and the left or down arrows to reverse. Click a tube point to guide the ion.");
     } else if (mode === "ready" || mode === "level-complete") {
       startScreen.classList.remove("is-hidden");
@@ -1442,6 +1521,20 @@
     state.lastTick = state.lastTimestamp;
     setMode("playing");
     showToast(`${levels[state.levelIndex]} · expedition started`);
+  }
+
+  function playAgain() {
+    startFreshExpedition(0);
+    startGame();
+    emitGameSignal("new-expedition");
+  }
+
+  function selectReplayLevel(levelIndex) {
+    if (!Number.isInteger(levelIndex) || levelIndex < 0 || levelIndex >= levels.length) return;
+    if (levelSelectDialog.open) levelSelectDialog.close();
+    startFreshExpedition(levelIndex);
+    showToast(`${levels[levelIndex]} selected · fresh expedition ready`);
+    emitGameSignal("level-select", { level: levelIndex + 1 });
   }
 
   function togglePause() {
@@ -1508,6 +1601,7 @@
           <li>In Tidal Challenge, activate the matching colour node before crossing each numbered field gate.</li>
           <li>In Predator Forest, watch for eyes that appear in different rhythms and thorn pods that patrol the tube.</li>
           <li>In Chromatic Maze, match each numbered gate with its colour node; follow the lit route and avoid red dead ends.</li>
+              <li>In Quadrupole Master, each gate also requires the indicated ebb or flood tide. Safely crossing a lit section earns a bonus.</li>
           <li>A collision or timeout costs one life. Press <kbd>SPACE</kbd> to pause or resume your expedition.</li>
         </ul>`;
       dialogAction.innerHTML = 'Understood <span class="button-arrow" aria-hidden="true">→</span>';
@@ -1534,6 +1628,10 @@
     state.mazeGateIndex = 0;
     state.mazeWrongPath = false;
     state.mazeGateFlashAt = 0;
+    state.masterGateIndex = 0;
+    state.masterGateLocked = false;
+    state.masterGateLockReason = "";
+    state.masterGateFlashAt = 0;
     state.tide = "EBB";
     state.tideTimeRemaining = getTideDuration();
     state.tideWarningSecond = 0;
@@ -1549,14 +1647,19 @@
   }
 
   function resetGame() {
+    startFreshExpedition(0);
+    showToast("Expedition reset · ready when you are");
+  }
+
+  function startFreshExpedition(levelIndex) {
     state.score = 0;
-    state.levelIndex = 0;
+    state.levelIndex = levelIndex;
     state.lives = maximumLives;
     resetLevelAttempt(true);
+    makeParticles(sceneSize().width, sceneSize().height);
     resetStartScreen();
     setMode("ready");
     updateHud();
-    showToast("Expedition reset · ready when you are");
     drawScene(performance.now());
   }
 
@@ -1579,12 +1682,16 @@
         return { type: "predator", eye };
       }
     }
-    if (state.levelIndex === 2 || state.levelIndex === 3) {
-      const obstacles = state.levelIndex === 2 ? forestObstacles : mazeObstacles;
+    if (state.levelIndex >= 2 && state.levelIndex <= 4) {
+      const obstacles = state.levelIndex === 2 ? forestObstacles
+        : state.levelIndex === 3 ? mazeObstacles : masterObstacles;
       for (const obstacle of obstacles) {
         const obstaclePoint = pointOnPath(movingObstacleProgress(obstacle), width, height);
         if (Math.hypot(point.x - obstaclePoint.x, point.y - obstaclePoint.y) <= 14 + ionRadius) {
-          return { type: state.levelIndex === 2 ? "thorn" : "maze-obstacle", obstacle };
+          return {
+            type: state.levelIndex === 2 ? "thorn" : state.levelIndex === 3 ? "maze-obstacle" : "master-obstacle",
+            obstacle
+          };
         }
       }
     }
@@ -1611,8 +1718,9 @@
       }
     });
     let movingObstacleWarning = false;
-    if (state.levelIndex === 2 || state.levelIndex === 3) {
-      const obstacles = state.levelIndex === 2 ? forestObstacles : mazeObstacles;
+    if (state.levelIndex >= 2 && state.levelIndex <= 4) {
+      const obstacles = state.levelIndex === 2 ? forestObstacles
+        : state.levelIndex === 3 ? mazeObstacles : masterObstacles;
       obstacles.forEach((obstacle) => {
         const distance = Math.abs(state.ionProgress - movingObstacleProgress(obstacle));
         if (distance < 0.085) movingObstacleWarning = true;
@@ -1641,7 +1749,7 @@
   function resetStartScreen() {
     startScreen.classList.remove("is-failure");
     startScreen.classList.remove("is-complete");
-    const difficulty = ["EASY", "MEDIUM", "HARD", "HARD", "MASTER"][state.levelIndex];
+    const difficulty = ["EASY", "MEDIUM", "HARD", "HARD", "VERY HARD"][state.levelIndex];
     startEyebrow.textContent = `LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} · ${difficulty}`;
     startTitle.textContent = levels[state.levelIndex];
     startDescription.textContent = state.levelIndex === 1
@@ -1650,6 +1758,8 @@
         ? "Enter the chromatic jungle: use W/D to advance, A/S to reverse, and 1–4 to tune the field. Read each predator eye's warning rhythm and slip past moving thorn pods."
         : state.levelIndex === 3
           ? "Choose the lit route through the chromatic maze. Match each gate to its colour node, read the tide and avoid the red dead ends."
+          : state.levelIndex === 4
+            ? "The final trial combines every skill: choose the winding route, align all four colour gates with the changing tide and pass the hunters for safe-section bonuses."
           : state.levelIndex === 0
             ? "Your first expedition: guide the ion through the glowing tube and learn to shift the four colour fields."
             : "Guide the ion through the glowing tube and shift the four colour fields to reach the destination.";
@@ -1659,20 +1769,27 @@
         ? "<kbd>W</kbd>/<kbd>D</kbd> ADVANCE · <kbd>A</kbd>/<kbd>S</kbd> REVERSE · TIME THE THORNS"
         : state.levelIndex === 3
           ? "MATCH THE GLOWING GATE · AVOID RED DEAD ENDS"
+          : state.levelIndex === 4
+            ? "MATCH THE FIELD · WAIT FOR THE REQUIRED TIDE · PASS SAFELY FOR BONUS"
           : "<kbd>W</kbd>/<kbd>D</kbd> OR <kbd>↑</kbd>/<kbd>→</kbd> FORWARD · CLICK TUBE TO GUIDE";
     playButton.hidden = false;
     playButtonLabel.textContent = `Begin Level ${state.levelIndex + 1}`;
     retryButton.hidden = true;
     retryButtonLabel.textContent = "Retry expedition";
+    levelSelectButton.hidden = true;
     howButton.hidden = false;
   }
 
   function triggerFailure(collision, point, width, height, timestamp) {
     if (state.mode === "failed") return;
+    const obstacleMessage = collision.obstacle
+      ? `${collision.obstacle.name} struck the ion.`
+      : "A moving obstacle struck the ion.";
     const messages = {
       predator: "An active predator eye struck the ion.",
-      thorn: `${collision.obstacle.name} struck the ion.`,
-      "maze-obstacle": `${collision.obstacle.name} struck the ion.`,
+      thorn: obstacleMessage,
+      "maze-obstacle": obstacleMessage,
+      "master-obstacle": obstacleMessage,
       tube: "The ion drifted outside the energy tube.",
       boundary: "The ion reached the edge of the game area.",
       timeout: "The level timer reached zero."
@@ -1681,6 +1798,7 @@
       predator: "Predator strike",
       thorn: "Thorn strike",
       "maze-obstacle": "Prism strike",
+      "master-obstacle": "Warden strike",
       tube: "Path lost",
       boundary: "Boundary hit",
       timeout: "Time ran out"
@@ -1704,6 +1822,7 @@
     startHint.textContent = "RECOVERY INITIALIZING…";
     playButton.hidden = true;
     retryButton.hidden = true;
+    levelSelectButton.hidden = true;
     howButton.hidden = true;
     const failureLabel = collision.type === "timeout" ? "Time expired." : "Collision detected.";
     canvas.setAttribute("aria-label", `${failureLabel} ${messages[collision.type]} ${state.lives} lives remain.`);
@@ -1837,6 +1956,19 @@
     awardPoints(points, "tube-progress");
   }
 
+  function isSafeMasterSection(point, width, height) {
+    for (const eye of predators) {
+      if (!isPredatorActive(eye)) continue;
+      const eyePoint = pointOnPath(eye.progress, width, height);
+      if (Math.hypot(point.x - eyePoint.x, point.y - eyePoint.y) <= eye.dangerRadius) return false;
+    }
+    for (const obstacle of masterObstacles) {
+      const obstaclePoint = pointOnPath(movingObstacleProgress(obstacle), width, height);
+      if (Math.hypot(point.x - obstaclePoint.x, point.y - obstaclePoint.y) <= 38) return false;
+    }
+    return true;
+  }
+
   function finishLevel(timestamp) {
     const completedLevel = levels[state.levelIndex];
     awardPoints(destinationBonus, "safe-destination");
@@ -1862,6 +1994,7 @@
       playButton.hidden = true;
       howButton.hidden = true;
       retryButton.hidden = false;
+      levelSelectButton.hidden = true;
       retryButtonLabel.textContent = `Continue to Level ${state.levelIndex + 2}`;
       canvas.setAttribute("aria-label", `${completedLevel} complete. Final score ${state.score}. Continue to Level ${state.levelIndex + 2}.`);
       updateHud();
@@ -1880,15 +2013,16 @@
     startScreen.classList.remove("is-failure");
     startScreen.classList.add("is-complete");
     startScreen.classList.remove("is-hidden");
-    startEyebrow.textContent = "ALL FIVE LEVELS COMPLETE";
-    startTitle.textContent = "Expedition mastered";
-    startDescription.textContent = `Final score ${state.score.toString().padStart(4, "0")} · best score ${state.bestScore.toString().padStart(4, "0")}.`;
-    startHint.textContent = "THE CANOPY IS YOURS";
-    playButton.hidden = true;
+    startEyebrow.textContent = "FINAL LEVEL COMPLETED";
+    startTitle.textContent = "Quadrupole Master";
+    startDescription.textContent = `Expedition mastered · final score ${state.score.toString().padStart(4, "0")} · best ${state.bestScore.toString().padStart(4, "0")} · total progress 5 / 5 levels.`;
+    startHint.textContent = "THE CHROMATIC CANOPY IS YOURS";
+    playButton.hidden = false;
+    playButtonLabel.textContent = "PLAY AGAIN";
     howButton.hidden = true;
-    retryButton.hidden = false;
-    retryButtonLabel.textContent = "New expedition";
-    canvas.setAttribute("aria-label", `All five levels complete. Final score ${state.score}.`);
+    retryButton.hidden = true;
+    levelSelectButton.hidden = false;
+    canvas.setAttribute("aria-label", `FINAL LEVEL COMPLETED. All five levels complete. Final score ${state.score}.`);
     updateHud();
     emitGameSignal("expedition-complete", { score: state.score, bestScore: state.bestScore });
   }
@@ -1965,6 +2099,45 @@
       }
     }
 
+    if (state.levelIndex === 4 && state.masterGateIndex < masterGates.length) {
+      const gate = masterGates[state.masterGateIndex];
+      if (previousProgress < gate.progress && state.ionProgress >= gate.progress) {
+        const fieldAligned = state.selectedNode === gate.node;
+        const tideAligned = state.tide === gate.tide;
+        if (fieldAligned && tideAligned) {
+          const gatePoint = pointOnPath(gate.progress, width, height);
+          const earnedBonus = isSafeMasterSection(gatePoint, width, height) ? gate.bonus : 0;
+          state.masterGateIndex += 1;
+          state.masterGateLocked = false;
+          state.masterGateLockReason = "";
+          state.masterGateFlashAt = timestamp;
+          if (earnedBonus) awardPoints(earnedBonus, "master-safe-section");
+          showToast(earnedBonus
+            ? `${nodes[gate.node].name.toUpperCase()} gate cleared · +${earnedBonus} safe-section bonus`
+            : `${nodes[gate.node].name.toUpperCase()} gate cleared · danger nearby, no bonus`);
+          emitGameSignal("master-gate-passed", { gate: state.masterGateIndex, field: nodes[gate.node].name, bonus: earnedBonus });
+        } else {
+          state.ionProgress = Math.min(previousProgress, gate.progress - 0.008);
+          state.ionVelocity = 0;
+          state.masterGateLocked = true;
+          state.masterGateLockReason = fieldAligned ? "tide" : "field";
+          if (timestamp - state.lastGateHintAt >= 1800) {
+            state.lastGateHintAt = timestamp;
+            const instruction = fieldAligned
+              ? `Wait for ${gate.tide} tide`
+              : `Select ${nodes[gate.node].name} node`;
+            showToast(`Master gate sealed · ${instruction}`);
+            emitGameSignal("master-gate-warning", {
+              gate: state.masterGateIndex + 1,
+              field: nodes[gate.node].name,
+              tide: gate.tide,
+              reason: state.masterGateLockReason
+            });
+          }
+        }
+      }
+    }
+
     awardProgressPoints(state.ionProgress);
 
     if (state.ionProgress >= 1) {
@@ -2011,8 +2184,9 @@
   }
 
   function isMazeDeadEndAt(x, y, width, height) {
-    if (state.levelIndex !== 3) return false;
-    for (const gate of mazeGates) {
+    if (state.levelIndex !== 3 && state.levelIndex !== 4) return false;
+    const gates = state.levelIndex === 4 ? masterGates : mazeGates;
+    for (const gate of gates) {
       const start = pointOnPath(gate.progress, width, height);
       const endX = Math.min(width * 0.94, start.x + width * 0.105);
       const endY = Math.max(height * 0.1, Math.min(height * 0.9, start.y + gate.branch * height * 0.2));
@@ -2039,8 +2213,10 @@
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
     if (isMazeDeadEndAt(x, y, bounds.width, bounds.height)) {
-      showToast("Dead end · follow the lit route through its colour gate");
-      emitGameSignal("maze-dead-end");
+      showToast(state.levelIndex === 4
+        ? "Dead end · follow the lit route to the tide-aligned gate"
+        : "Dead end · follow the lit route through its colour gate");
+      emitGameSignal(state.levelIndex === 4 ? "master-dead-end" : "maze-dead-end");
       return;
     }
     state.ionTarget = nearestPathProgress(x, y, bounds.width, bounds.height);
@@ -2058,8 +2234,17 @@
     return nodes.findIndex((node) => Math.hypot(x - node.x * bounds.width, y - node.y * bounds.height) < 30);
   }
 
-  playButton.addEventListener("click", startGame);
+  playButton.addEventListener("click", () => {
+    if (state.mode === "completed") playAgain();
+    else startGame();
+  });
   retryButton.addEventListener("click", retryGame);
+  levelSelectButton.addEventListener("click", () => levelSelectDialog.showModal());
+  document.querySelector("#level-select-close").addEventListener("click", () => levelSelectDialog.close());
+  document.querySelector("#level-select-cancel").addEventListener("click", () => levelSelectDialog.close());
+  levelSelectOptions.forEach((button) => {
+    button.addEventListener("click", () => selectReplayLevel(Number(button.dataset.levelIndex)));
+  });
   document.querySelector("#how-button").addEventListener("click", () => openDialog("guide"));
   document.querySelector("#settings-button").addEventListener("click", () => openDialog("settings"));
   document.querySelector("#dialog-close").addEventListener("click", () => dialog.close());
@@ -2096,6 +2281,9 @@
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
+  });
+  levelSelectDialog.addEventListener("click", (event) => {
+    if (event.target === levelSelectDialog) levelSelectDialog.close();
   });
   document.addEventListener("keydown", (event) => {
     if (dialog.open) {

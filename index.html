@@ -119,6 +119,7 @@
               <div class="start-actions">
                 <button class="primary-button" id="play-button" type="button"><span>Begin Level 1</span><span class="button-arrow" aria-hidden="true">→</span></button>
                 <button class="primary-button" id="retry-button" type="button" hidden><span>Retry expedition</span><span class="button-arrow" aria-hidden="true">↻</span></button>
+                <button class="text-button" id="level-select-button" type="button" hidden>LEVEL SELECT <span aria-hidden="true">⌄</span></button>
                 <button class="text-button" id="how-button" type="button">How to play <span aria-hidden="true">↗</span></button>
               </div>
               <span class="start-hint"><kbd>W</kbd>/<kbd>D</kbd> ADVANCE · <kbd>A</kbd>/<kbd>S</kbd> REVERSE · <kbd>1</kbd>–<kbd>4</kbd> SHIFT COLOUR</span>
@@ -180,6 +181,21 @@
       </ul>
     </div>
     <button class="primary-button dialog-action" id="dialog-action" type="button">Understood <span class="button-arrow" aria-hidden="true">→</span></button>
+  </dialog>
+
+  <dialog class="game-dialog level-select-dialog" id="level-select-dialog" aria-labelledby="level-select-title">
+    <button class="dialog-close" id="level-select-close" type="button" aria-label="Close level select">×</button>
+    <p class="eyebrow">EXPEDITION ARCHIVE</p>
+    <h2 id="level-select-title">Choose a level</h2>
+    <p class="level-select-intro">Start a fresh run from any expedition chapter.</p>
+    <div class="level-select-list" role="group" aria-label="Available levels">
+      <button class="level-select-option" type="button" data-level-index="0"><span class="level-select-number">01</span><span class="level-select-copy">Jungle Awakening<small>EASY</small></span><span aria-hidden="true">→</span></button>
+      <button class="level-select-option" type="button" data-level-index="1"><span class="level-select-number">02</span><span class="level-select-copy">Tidal Challenge<small>MEDIUM</small></span><span aria-hidden="true">→</span></button>
+      <button class="level-select-option" type="button" data-level-index="2"><span class="level-select-number">03</span><span class="level-select-copy">Predator Forest<small>HARD</small></span><span aria-hidden="true">→</span></button>
+      <button class="level-select-option" type="button" data-level-index="3"><span class="level-select-number">04</span><span class="level-select-copy">Chromatic Maze<small>HARD</small></span><span aria-hidden="true">→</span></button>
+      <button class="level-select-option" type="button" data-level-index="4"><span class="level-select-number">05</span><span class="level-select-copy">Quadrupole Master<small>VERY HARD</small></span><span aria-hidden="true">→</span></button>
+    </div>
+    <button class="text-button level-select-cancel" id="level-select-cancel" type="button">Return to completion</button>
   </dialog>
 </body>
 </html>
