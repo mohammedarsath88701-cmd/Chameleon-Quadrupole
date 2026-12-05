@@ -5,8 +5,12 @@
   const context = canvas.getContext("2d");
   const startScreen = document.querySelector("#start-screen");
   const playButton = document.querySelector("#play-button");
+  const resumeButton = document.querySelector("#resume-button");
   const retryButton = document.querySelector("#retry-button");
+  const restartLevelButton = document.querySelector("#restart-level-button");
   const levelSelectButton = document.querySelector("#level-select-button");
+  const backHomeButton = document.querySelector("#back-home-button");
+  const pauseButton = document.querySelector("#pause-button");
   const howButton = document.querySelector("#how-button");
   const playButtonLabel = playButton.querySelector("span");
   const startEyebrow = startScreen.querySelector(".start-card .eyebrow");
@@ -260,6 +264,8 @@
     collisionEffect: null,
     retryReadyAt: 0,
     failureReason: null,
+    failureMessage: "",
+    completionRecorded: false,
     fieldGateIndex: 0,
     lastGateHintAt: 0,
     mazeGateIndex: 0,
@@ -275,6 +281,7 @@
     tideBlend: 0,
     reducedMotion: reduceMotion.matches,
     lastFrame: 0,
+    pauseAnimationTime: 0,
     lastTick: 0,
     lastDestination: 0,
     toastTimeout: 0,
@@ -1495,6 +1502,7 @@
 
   function updateHud() {
     updateLevelHud();
+    pauseButton.hidden = state.mode !== "playing";
     scoreValue.textContent = state.score.toString().padStart(4, "0");
     bestScoreValue.textContent = `BEST ${state.bestScore.toString().padStart(4, "0")}`;
     timerValue.textContent = formatTime(Math.ceil(Math.max(0, state.levelTimeRemaining)));
@@ -2070,7 +2078,12 @@
   }
 
   function openLevelSelect() {
-    if (state.mode === "playing" || state.mode === "paused" || levelSelectScreen.open) return;
+    if (state.mode === "playing" || levelSelectScreen.open) return;
+    if (state.mode === "paused") {
+      state.pauseAnimationTime = 0;
+      setMode("ready");
+      resetStartScreen();
+    }
     updateLevelSelectCards();
     levelSelectScreen.showModal();
     const firstUnlockedCard = levelSelectCards.find((card) => !card.disabled);
@@ -2095,10 +2108,17 @@
     if (state.mode === "failed" || state.mode === "completed" || state.mode === "level-complete") return;
     if (state.mode === "ready") {
       startGame();
-    } else {
-      setMode(state.mode === "playing" ? "paused" : "playing");
+    } else if (state.mode === "playing") {
+      state.keys.clear();
+      state.pauseAnimationTime = state.lastFrame;
+      setMode("paused");
       state.lastTimestamp = performance.now();
-      showToast(state.mode === "paused" ? "Expedition paused" : "Back to the trail");
+      showPauseScreen();
+    } else {
+      state.pauseAnimationTime = 0;
+      setMode("playing");
+      state.lastTimestamp = performance.now();
+      showToast("Back to the trail");
     }
   }
 
@@ -2225,6 +2245,9 @@
     state.collisionEffect = null;
     state.retryReadyAt = 0;
     state.failureReason = null;
+    state.failureMessage = "";
+    state.completionRecorded = false;
+    state.pauseAnimationTime = 0;
     if (resetScoreProgress) state.scoreCheckpoint = 0;
     state.lastTimestamp = performance.now();
     syncNodeControls();
@@ -2331,9 +2354,27 @@
     }
   }
 
+  function showPauseScreen() {
+    const settings = getDifficultySettings();
+    startScreen.classList.remove("is-failure", "is-complete", "is-victory");
+    startScreen.classList.add("is-paused");
+    startScreen.classList.remove("is-hidden");
+    startEyebrow.textContent = `PAUSED · LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} · ${settings.difficulty}`;
+    startTitle.textContent = "Expedition paused";
+    startDescription.textContent = `${levels[state.levelIndex]} · ${formatTime(Math.ceil(state.levelTimeRemaining))} remaining · score ${state.score.toString().padStart(4, "0")}.`;
+    startHint.innerHTML = "PRESS <kbd>SPACE</kbd> OR SELECT RESUME TO CONTINUE";
+    playButton.hidden = true;
+    resumeButton.hidden = false;
+    retryButton.hidden = true;
+    restartLevelButton.hidden = false;
+    levelSelectButton.hidden = false;
+    backHomeButton.hidden = true;
+    howButton.hidden = true;
+    resumeButton.focus();
+  }
+
   function resetStartScreen() {
-    startScreen.classList.remove("is-failure");
-    startScreen.classList.remove("is-complete");
+    startScreen.classList.remove("is-failure", "is-complete", "is-paused", "is-victory");
     const settings = getDifficultySettings();
     startEyebrow.textContent = `LEVEL ${String(state.levelIndex + 1).padStart(2, "0")} · ${settings.difficulty}`;
     startTitle.textContent = levels[state.levelIndex];
@@ -2349,9 +2390,12 @@
             : "<kbd>W</kbd>/<kbd>D</kbd> STEER · CLICK TUBE TO GUIDE · <kbd>H</kbd> OPTIONAL HINT";
     playButton.hidden = false;
     playButtonLabel.textContent = `Begin Level ${state.levelIndex + 1}`;
+    resumeButton.hidden = true;
     retryButton.hidden = true;
     retryButtonLabel.textContent = "Retry expedition";
+    restartLevelButton.hidden = true;
     levelSelectButton.hidden = false;
+    backHomeButton.hidden = true;
     howButton.hidden = false;
   }
 
@@ -2384,6 +2428,7 @@
     state.dangerStatus = collision.type === "timeout" ? "SAFE" : "COLLISION";
     state.lives = Math.max(0, state.lives - 1);
     state.failureReason = collision.type === "timeout" ? "TIME UP" : "COLLISION";
+    state.failureMessage = messages[collision.type];
     state.ionVelocity = 0;
     state.ionTarget = null;
     state.keys.clear();
@@ -2391,6 +2436,7 @@
       ? null
       : { x: point.x / width, y: point.y / height, startedAt: timestamp };
     state.retryReadyAt = timestamp + 850;
+    startScreen.classList.remove("is-complete", "is-paused", "is-victory");
     startScreen.classList.add("is-failure");
     startScreen.classList.remove("is-hidden");
     startEyebrow.textContent = collision.type === "timeout" ? "LEVEL TIMER EXPIRED" : "COLLISION DETECTED";
@@ -2398,8 +2444,11 @@
     startDescription.textContent = messages[collision.type];
     startHint.textContent = "RECOVERY INITIALIZING…";
     playButton.hidden = true;
+    resumeButton.hidden = true;
     retryButton.hidden = true;
+    restartLevelButton.hidden = true;
     levelSelectButton.hidden = true;
+    backHomeButton.hidden = true;
     howButton.hidden = true;
     const failureLabel = collision.type === "timeout" ? "Time expired." : "Collision detected.";
     canvas.setAttribute("aria-label", `${failureLabel} ${messages[collision.type]} ${state.lives} lives remain.`);
@@ -2413,30 +2462,47 @@
     if (state.mode !== "failed" || timestamp < state.retryReadyAt || state.failureReason === "TRY AGAIN" || state.failureReason === "OUT OF LIVES") return;
     if (state.lives > 0) {
       state.failureReason = "TRY AGAIN";
-      startEyebrow.textContent = "EXPEDITION INTERRUPTED";
+      startEyebrow.textContent = "LEVEL INTERRUPTED";
       startTitle.textContent = "Try again";
-      startDescription.textContent = `${state.lives} ${state.lives === 1 ? "life" : "lives"} remain. Restart this level and try a new route.`;
-      startHint.textContent = "PRESS R OR RETRY LEVEL";
-      retryButtonLabel.textContent = "Retry level";
+      startDescription.textContent = `${state.failureMessage} ${state.lives} ${state.lives === 1 ? "life" : "lives"} remain. Retry this level and try a new route.`;
+      startHint.textContent = "PRESS R OR SELECT TRY AGAIN";
+      retryButtonLabel.textContent = "TRY AGAIN";
     } else {
       state.failureReason = "OUT OF LIVES";
-      startEyebrow.textContent = "EXPEDITION OVER";
+      startEyebrow.textContent = "GAME OVER";
       startTitle.textContent = "Out of lives";
-      startDescription.textContent = "No lives remain. Start a new expedition to try again.";
-      startHint.textContent = "START A NEW EXPEDITION";
-      retryButtonLabel.textContent = "New expedition";
+      startDescription.textContent = `${state.failureMessage} No lives remain. Try again to restart this level with fresh lives.`;
+      startHint.textContent = "RESTART THIS LEVEL OR RETURN HOME";
+      retryButtonLabel.textContent = "TRY AGAIN";
       playSoundEffect("game-over");
     }
     retryButton.hidden = false;
     levelSelectButton.hidden = false;
+    backHomeButton.hidden = false;
     retryButton.focus();
+    const failureScreenLabel = state.lives === 0 ? "Game over" : "Level interrupted";
+    canvas.setAttribute("aria-label", `${failureScreenLabel} in ${levels[state.levelIndex]}. Failure reason: ${state.failureMessage}`);
     updateHud();
     emitGameSignal("retry-ready");
   }
 
+  function restartCurrentLevel() {
+    if (state.mode !== "paused" && state.mode !== "failed") return;
+    state.score = state.levelScoreStart;
+    state.lives = getDifficultySettings().lives;
+    resetLevelAttempt(true);
+    resetStartScreen();
+    setMode("ready");
+    startGame();
+    showToast(`${levels[state.levelIndex]} restarted`);
+    emitGameSignal("level-restart", { level: state.levelIndex + 1 });
+  }
+
   function retryGame() {
     if (state.mode === "level-complete") {
-      state.levelIndex += 1;
+      const nextLevelIndex = state.levelIndex + 1;
+      if (nextLevelIndex >= levels.length || !progression.unlockedLevels[nextLevelIndex]) return;
+      state.levelIndex = nextLevelIndex;
       state.levelScoreStart = state.score;
       state.lives = getDifficultySettings().lives;
       resetLevelAttempt(true);
@@ -2447,10 +2513,8 @@
       emitGameSignal("level-start-ready", { level: state.levelIndex + 1 });
       return;
     }
-    if (state.mode === "completed" || (state.mode === "failed" && state.lives === 0 && state.failureReason === "OUT OF LIVES")) {
-      resetGame();
-      startGame();
-      emitGameSignal("new-expedition");
+    if (state.mode === "failed" && state.failureReason === "OUT OF LIVES") {
+      restartCurrentLevel();
       return;
     }
     if (state.mode !== "failed" || state.failureReason !== "TRY AGAIN") return;
@@ -2554,6 +2618,8 @@
   }
 
   function finishLevel(timestamp) {
+    if (state.mode !== "playing" || state.completionRecorded) return;
+    state.completionRecorded = true;
     const completedLevel = levels[state.levelIndex];
     const destinationBonus = getDifficultySettings().completionBonus;
     const livesBonus = state.lives * lifeCompletionBonus;
@@ -2573,18 +2639,21 @@
       state.selectedNode = -1;
       state.dangerStatus = "SAFE";
       syncNodeControls();
-      startScreen.classList.remove("is-failure");
+      startScreen.classList.remove("is-failure", "is-paused", "is-victory");
       startScreen.classList.add("is-complete");
       startScreen.classList.remove("is-hidden");
-      startEyebrow.textContent = `LEVEL ${state.levelIndex + 1} COMPLETED`;
+      startEyebrow.textContent = `LEVEL ${state.levelIndex + 1} COMPLETED · NEXT LEVEL UNLOCKED`;
       startTitle.textContent = completedLevel;
-      startDescription.textContent = `Safe delivery · level score ${levelScore.toString().padStart(4, "0")} · +${destinationBonus} completion · +${livesBonus} lives bonus.`;
-      startHint.textContent = state.levelIndex === 0 ? "NEXT: TIDAL CHALLENGE" : `NEXT: ${levels[state.levelIndex + 1].toUpperCase()}`;
+      startDescription.textContent = `${completedLevel} is complete. Final level score: ${levelScore.toString().padStart(4, "0")} · total expedition score: ${state.score.toString().padStart(4, "0")}.`;
+      startHint.textContent = `SAFE DELIVERY · +${destinationBonus} COMPLETION · +${livesBonus} LIVES BONUS`;
       playButton.hidden = true;
+      resumeButton.hidden = true;
       howButton.hidden = true;
       retryButton.hidden = false;
+      restartLevelButton.hidden = true;
       levelSelectButton.hidden = false;
-      retryButtonLabel.textContent = `Continue to Level ${state.levelIndex + 2}`;
+      backHomeButton.hidden = false;
+      retryButtonLabel.textContent = "NEXT LEVEL";
       canvas.setAttribute("aria-label", `${completedLevel} complete. Final score ${state.score}. Continue to Level ${state.levelIndex + 2}.`);
       updateHud();
       state.lastTick = timestamp;
@@ -2599,18 +2668,23 @@
     state.selectedNode = -1;
     state.dangerStatus = "SAFE";
     syncNodeControls();
-    startScreen.classList.remove("is-failure");
-    startScreen.classList.add("is-complete");
+    startScreen.classList.remove("is-failure", "is-paused");
+    startScreen.classList.add("is-complete", "is-victory");
     startScreen.classList.remove("is-hidden");
-    startEyebrow.textContent = "FINAL LEVEL COMPLETED";
-    startTitle.textContent = "Quadrupole Master";
-    startDescription.textContent = `Expedition mastered · final score ${state.score.toString().padStart(4, "0")} · best ${state.bestScore.toString().padStart(4, "0")} · total progress 5 / 5 levels.`;
+    const completedCount = progression.completedLevels.filter(Boolean).length;
+    const progressPercent = Math.round(completedCount / levels.length * 100);
+    startEyebrow.textContent = "FINAL VICTORY · ALL FIVE LEVELS COMPLETED";
+    startTitle.textContent = "Expedition mastered!";
+    startDescription.textContent = `Quadrupole Master complete · total score ${state.score.toString().padStart(4, "0")} · best ${state.bestScore.toString().padStart(4, "0")} · ${completedCount} / ${levels.length} levels completed · ${progressPercent}% overall progress.`;
     startHint.textContent = "THE CHROMATIC CANOPY IS YOURS";
     playButton.hidden = false;
     playButtonLabel.textContent = "PLAY AGAIN";
+    resumeButton.hidden = true;
     howButton.hidden = true;
     retryButton.hidden = true;
+    restartLevelButton.hidden = true;
     levelSelectButton.hidden = false;
+    backHomeButton.hidden = false;
     canvas.setAttribute("aria-label", `FINAL LEVEL COMPLETED. All five levels complete. Final score ${state.score}.`);
     updateHud();
     emitGameSignal("expedition-complete", { score: state.score, bestScore: state.bestScore });
@@ -2771,7 +2845,7 @@
     state.lastFrame = timestamp;
     updateGame(timestamp, delta);
     updateFailureState(timestamp);
-    drawScene(timestamp);
+    drawScene(state.mode === "paused" ? state.pauseAnimationTime : timestamp);
     window.requestAnimationFrame(animate);
   }
 
@@ -2831,8 +2905,15 @@
     if (state.mode === "completed") playAgain();
     else startGame();
   });
+  resumeButton.addEventListener("click", togglePause);
   retryButton.addEventListener("click", retryGame);
+  restartLevelButton.addEventListener("click", restartCurrentLevel);
   levelSelectButton.addEventListener("click", openLevelSelect);
+  backHomeButton.addEventListener("click", () => {
+    startFreshExpedition(0);
+    showToast("Home · choose an unlocked level when you are ready");
+  });
+  pauseButton.addEventListener("click", togglePause);
   levelSelectHomeButton.addEventListener("click", () => levelSelectScreen.close());
   levelSelectCards.forEach((button) => {
     button.addEventListener("click", () => selectLevel(Number(button.dataset.levelIndex)));
@@ -2911,9 +2992,9 @@
     } else if (event.code === "Space") {
       event.preventDefault();
       togglePause();
-    } else if (key === "h") {
+    } else if (key === "h" && state.mode !== "paused") {
       showLevelHint();
-    } else if (key === "r") {
+    } else if (key === "r" && state.mode !== "paused") {
       resetGame();
     }
   });

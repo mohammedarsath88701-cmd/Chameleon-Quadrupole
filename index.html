@@ -105,7 +105,7 @@
       <section class="game-panel panel" aria-label="Chameleon Quadrupole game">
         <div class="game-panel-top">
           <div class="scene-label"><span class="scene-pulse"></span> CANOPY SECTOR <strong id="scene-sector">01-A</strong></div>
-          <div class="scene-tools"><span class="scene-coordinate" id="ion-position" aria-live="polite">PATH 01%</span><span class="scene-coordinate">14° N · 72° E</span><span class="tool-divider"></span><button class="mini-button" id="reset-button" type="button" title="Restart the expedition" aria-label="Restart the expedition">↻</button></div>
+          <div class="scene-tools"><span class="scene-coordinate" id="ion-position" aria-live="polite">PATH 01%</span><span class="scene-coordinate">14° N · 72° E</span><span class="tool-divider"></span><button class="mini-button pause-button" id="pause-button" type="button" title="Pause game" aria-label="Pause game" hidden><span aria-hidden="true">Ⅱ</span><span>PAUSE</span></button><button class="mini-button" id="reset-button" type="button" title="Restart the expedition" aria-label="Restart the expedition">↻</button></div>
         </div>
         <div class="canvas-wrap">
           <canvas id="game-canvas" width="1000" height="600" aria-label="Jungle puzzle scene. Press Play Game to begin."></canvas>
@@ -118,8 +118,11 @@
               <p class="start-description">Your first expedition: guide the ion through the glowing tube and learn to shift the four colour fields.</p>
               <div class="start-actions">
                 <button class="primary-button" id="play-button" type="button"><span>Begin Level 1</span><span class="button-arrow" aria-hidden="true">→</span></button>
+                <button class="primary-button" id="resume-button" type="button" hidden><span>RESUME</span><span class="button-arrow" aria-hidden="true">→</span></button>
                 <button class="primary-button" id="retry-button" type="button" hidden><span>Retry expedition</span><span class="button-arrow" aria-hidden="true">↻</span></button>
+                <button class="text-button" id="restart-level-button" type="button" hidden>RESTART LEVEL <span aria-hidden="true">↻</span></button>
                 <button class="text-button" id="level-select-button" type="button">LEVEL SELECT <span aria-hidden="true">⌄</span></button>
+                <button class="text-button" id="back-home-button" type="button" hidden>BACK TO HOME <span aria-hidden="true">⌂</span></button>
                 <button class="text-button" id="how-button" type="button">How to play <span aria-hidden="true">↗</span></button>
               </div>
               <span class="start-hint"><kbd>W</kbd>/<kbd>D</kbd> ADVANCE · <kbd>A</kbd>/<kbd>S</kbd> REVERSE · <kbd>1</kbd>–<kbd>4</kbd> SHIFT COLOUR</span>

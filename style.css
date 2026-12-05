@@ -543,6 +543,20 @@ a:focus-visible {
   line-height: 1;
 }
 
+.pause-button {
+  display: inline-flex;
+  width: auto;
+  min-width: 57px;
+  padding: 0 7px;
+  gap: 5px;
+  font: 700 8px "DM Mono", monospace;
+  letter-spacing: 0.06em;
+}
+
+.pause-button span:first-child {
+  font-size: 11px;
+}
+
 .canvas-wrap {
   position: relative;
   overflow: hidden;
@@ -615,6 +629,47 @@ a:focus-visible {
   border-color: rgba(255, 119, 136, 0.42);
   background: rgba(237, 82, 107, 0.1);
   box-shadow: 0 0 24px rgba(255, 87, 118, 0.18);
+}
+
+.scene-overlay.is-paused {
+  background: rgba(3, 14, 20, 0.56);
+}
+
+.scene-overlay.is-paused .start-card {
+  border-color: rgba(102, 228, 238, 0.28);
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(47, 150, 164, 0.18), transparent 68%),
+    rgba(8, 24, 31, 0.96);
+}
+
+.scene-overlay.is-paused .start-emblem {
+  color: #a7f1f2;
+  border-color: rgba(102, 228, 238, 0.42);
+  background: rgba(69, 195, 207, 0.11);
+  box-shadow: 0 0 24px rgba(78, 219, 225, 0.16);
+}
+
+.scene-overlay.is-victory .start-emblem {
+  color: #ffe4a0;
+  border-color: rgba(255, 224, 149, 0.55);
+  background: rgba(225, 175, 82, 0.13);
+  box-shadow: 0 0 28px rgba(255, 211, 121, 0.25);
+}
+
+.scene-overlay:not(.is-hidden) .start-card {
+  animation: start-card-appear 300ms ease both;
+}
+
+@keyframes start-card-appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .start-emblem {
@@ -1512,6 +1567,65 @@ kbd {
   .dashboard-heading h1 {
     max-width: 230px;
     font-size: 20px;
+  }
+
+  .scene-overlay {
+    padding: 10px;
+  }
+
+  .start-card {
+    width: min(430px, 100%);
+    padding: 12px 10px;
+  }
+
+  #game-canvas {
+    aspect-ratio: 4 / 3;
+  }
+
+  .start-emblem {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+
+  .start-card .eyebrow {
+    margin-bottom: 5px;
+  }
+
+  .start-card h2 {
+    font-size: 21px;
+  }
+
+  .start-description {
+    margin: 6px auto 10px;
+    font-size: 10px;
+  }
+
+  .primary-button {
+    min-height: 34px;
+    padding: 0 10px;
+    gap: 7px;
+    font-size: 9px;
+  }
+
+  .text-button {
+    padding: 5px 1px;
+    font-size: 8px;
+  }
+
+  .start-hint {
+    margin-top: 8px;
+    font-size: 7px;
+  }
+
+  .scene-overlay.is-paused .start-hint {
+    display: none;
+  }
+
+  .start-actions {
+    gap: 5px 9px;
   }
 
   .hud-card {
